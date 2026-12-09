@@ -3,21 +3,23 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
-  <title>少年野球 メンバー表メーカー | オーダー表作成・共有・PDF出力</title>
-  
+  <title>メンバー表作成</title>
+
   <!-- Tailwind CSS -->
   <script src="https://cdn.tailwindcss.com"></script>
-  
+
   <!-- Google Fonts: Noto Sans JP & Inter -->
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@500;700;800&family=Noto+Sans+JP:wght@400;500;700;900&display=swap" rel="stylesheet">
-  
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@500;700;800;900&family=Noto+Sans+JP:wght@400;500;700;900&display=swap" rel="stylesheet">
+
   <!-- Font Awesome -->
   <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
-  
+
   <!-- html2pdf.js (PDF直接ダウンロード用) -->
   <script src="https://cdnjs.cloudflare.com/ajax/libs/html2pdf.js/0.10.1/html2pdf.bundle.min.js"></script>
+  <!-- lz-string (共有URL超圧縮用) -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/lz-string/1.5.0/lz-string.min.js"></script>
 
   <script>
     tailwind.config = {
@@ -60,7 +62,7 @@
       -webkit-tap-highlight-color: transparent;
     }
 
-    /* 公式メンバー表用紙のスタイリング */
+    /* 公式メンバー表用紙のスタイリング（縦長比率） */
     .lineup-sheet {
       background: #ffffff;
       color: #111827;
@@ -104,11 +106,26 @@
       line-height: 1;
     }
 
+    /* カスタムオートコンプリート（予測検索ドロップダウン） */
+    .ac-dropdown {
+      position: absolute;
+      left: 0;
+      right: 0;
+      top: calc(100% + 4px);
+      background: #ffffff;
+      border: 1.5px solid #cbd5e1;
+      border-radius: 0.75rem;
+      box-shadow: 0 10px 25px -5px rgba(15, 23, 42, 0.16);
+      z-index: 45;
+      max-height: 220px;
+      overflow-y: auto;
+    }
+
     /* 印刷用スタイル (@media print) */
     @media print {
       @page {
         size: A4 portrait;
-        margin: 10mm;
+        margin: 8mm;
       }
       body {
         background: #ffffff !important;
@@ -118,26 +135,27 @@
       .no-print {
         display: none !important;
       }
+      #tab-preview {
+        display: block !important;
+        padding: 0 !important;
+      }
       #print-area-wrapper {
         display: block !important;
-        position: static !important;
         width: 100% !important;
-        max-width: 100% !important;
-        margin: 0 !important;
+        max-width: 190mm !important;
+        margin: 0 auto !important;
         padding: 0 !important;
         box-shadow: none !important;
+        border-radius: 0 !important;
       }
       .lineup-sheet {
         width: 100% !important;
-        max-width: 185mm !important;
-        margin: 0 auto !important;
         border: 2px solid #000 !important;
         box-shadow: none !important;
         page-break-inside: avoid;
       }
     }
 
-    /* カスタムスクロールバー */
     ::-webkit-scrollbar {
       width: 6px;
       height: 6px;
@@ -158,9 +176,9 @@
 
   <!-- 確認ダイアログモーダル（confirm代替） -->
   <div id="confirm-modal" class="no-print fixed inset-0 z-[90] hidden items-center justify-center bg-slate-900/60 backdrop-blur-xs p-4">
-    <div class="bg-white rounded-2xl shadow-2xl max-w-sm w-full p-6 border border-slate-100 animate-fade-in">
+    <div class="bg-white rounded-2xl shadow-2xl max-w-sm w-full p-6 border border-slate-100">
       <div class="flex items-center gap-3 mb-3">
-        <div id="confirm-icon" class="w-10 h-10 rounded-full bg-orange-100 text-orange-600 flex items-center justify-center text-lg shrink-0">
+        <div class="w-10 h-10 rounded-full bg-orange-100 text-orange-600 flex items-center justify-center text-lg shrink-0">
           <i class="fa-solid fa-triangle-exclamation"></i>
         </div>
         <h3 id="confirm-title" class="font-bold text-lg text-slate-800">確認</h3>
@@ -173,58 +191,41 @@
     </div>
   </div>
 
-  <!-- ヘッダー -->
-  <header class="no-print bg-navy-900 text-white sticky top-0 z-40 shadow-md">
-    <div class="max-w-4xl mx-auto px-4 h-14 flex items-center justify-between">
-      <div class="flex items-center gap-2.5">
-        <div class="w-9 h-9 rounded-xl bg-gradient-to-br from-turf-600 to-turf-700 flex items-center justify-center shadow-inner border border-white/20">
-          <i class="fa-solid fa-baseball text-white text-lg"></i>
+  <!-- ヘッダー（メインタイトル「メンバー表作成」のみ） -->
+  <header id="app-header" class="no-print bg-navy-900 text-white sticky top-0 z-40 shadow-md">
+    <div class="max-w-4xl mx-auto px-3 sm:px-4 h-14 flex items-center justify-between gap-2">
+      <div class="flex items-center gap-2.5 shrink-0">
+        <div class="w-8 h-8 rounded-xl bg-gradient-to-br from-turf-600 to-turf-700 flex items-center justify-center shadow-inner border border-white/20">
+          <i class="fa-solid fa-baseball text-white text-base"></i>
         </div>
-        <div>
-          <h1 class="font-black text-base sm:text-lg tracking-tight leading-none">少年野球 メンバー表</h1>
-          <p class="text-[10px] text-navy-200 font-medium mt-0.5">オーダー作成・共有・PDF出力</p>
-        </div>
+        <h1 class="font-black text-base sm:text-lg tracking-tight leading-none">メンバー表作成</h1>
       </div>
 
-      <!-- PC用ナビゲーションタブ -->
+      <!-- PC用4タブナビゲーション -->
       <nav class="hidden md:flex items-center gap-1 bg-navy-800 p-1 rounded-xl">
-        <button onclick="switchTab('editor')" id="nav-pc-editor" class="px-4 py-1.5 rounded-lg text-sm font-bold transition flex items-center gap-2 bg-white text-navy-900 shadow-xs">
+        <button onclick="switchTab('editor')" id="nav-pc-editor" class="px-3.5 py-1.5 rounded-lg text-xs font-bold transition flex items-center gap-1.5 bg-white text-navy-900 shadow-xs">
           <i class="fa-solid fa-pen-to-square"></i>メンバー表作成
         </button>
-        <button onclick="switchTab('saved')" id="nav-pc-saved" class="px-4 py-1.5 rounded-lg text-sm font-bold transition flex items-center gap-2 text-navy-200 hover:text-white">
-          <i class="fa-solid fa-folder-open"></i>保存済み一覧
-          <span id="saved-badge-pc" class="bg-clay-500 text-white text-[11px] px-1.5 py-0.2 rounded-full font-num">0</span>
-        </button>
-        <button onclick="switchTab('master')" id="nav-pc-master" class="px-4 py-1.5 rounded-lg text-sm font-bold transition flex items-center gap-2 text-navy-200 hover:text-white">
+        <button onclick="switchTab('master')" id="nav-pc-master" class="px-3.5 py-1.5 rounded-lg text-xs font-bold transition flex items-center gap-1.5 text-navy-200 hover:text-white">
           <i class="fa-solid fa-database"></i>マスタ管理
+        </button>
+        <button onclick="switchTab('saved')" id="nav-pc-saved" class="px-3.5 py-1.5 rounded-lg text-xs font-bold transition flex items-center gap-1.5 text-navy-200 hover:text-white">
+          <i class="fa-solid fa-folder-open"></i>保存済み一覧
+          <span id="saved-badge-pc" class="bg-clay-500 text-white text-[10px] px-1.5 rounded-full font-num">0</span>
+        </button>
+        <button onclick="switchTab('preview')" id="nav-pc-preview" class="px-3.5 py-1.5 rounded-lg text-xs font-bold transition flex items-center gap-1.5 text-navy-200 hover:text-white">
+          <i class="fa-solid fa-file-pdf"></i>プレビュー・PDF/共有
         </button>
       </nav>
 
-      <!-- プレビューボタン（常時アクセス可能） -->
-      <button onclick="openPreviewModal()" class="bg-clay-500 hover:bg-clay-600 active:scale-95 text-white font-bold text-xs sm:text-sm px-3.5 py-2 rounded-xl shadow-md transition flex items-center gap-1.5">
-        <i class="fa-solid fa-file-lines"></i>
-        <span>プレビュー・PDF</span>
+      <!-- クラウド同期ステータスボタン -->
+      <button onclick="openCloudModal()" id="header-cloud-btn" class="bg-navy-800 hover:bg-navy-700 active:scale-95 text-white font-bold text-xs px-3 py-2 rounded-xl border border-white/15 transition flex items-center gap-1.5 shrink-0">
+        <span id="cloud-status-dot" class="w-2 h-2 rounded-full bg-slate-400"></span>
+        <i class="fa-solid fa-cloud text-sky-300"></i>
+        <span id="header-cloud-label" class="max-w-[96px] truncate">クラウド同期</span>
       </button>
     </div>
   </header>
-
-  <!-- 共有URL受信バナー（#share=... で開かれた場合に表示） -->
-  <div id="shared-banner" class="no-print hidden bg-turf-700 text-white px-4 py-3 shadow-md">
-    <div class="max-w-4xl mx-auto flex flex-col sm:flex-row items-center justify-between gap-2">
-      <div class="flex items-center gap-2 text-sm font-bold">
-        <i class="fa-solid fa-share-nodes text-lg"></i>
-        <span>共有されたメンバー表を表示しています</span>
-      </div>
-      <div class="flex items-center gap-2 w-full sm:w-auto justify-end">
-        <button onclick="importSharedLineup()" class="bg-white text-turf-700 hover:bg-turf-50 font-bold text-xs px-3.5 py-2 rounded-lg shadow-xs transition flex items-center gap-1.5">
-          <i class="fa-solid fa-download"></i>自分の端末に保存・編集する
-        </button>
-        <button onclick="dismissSharedBanner()" class="text-white/80 hover:text-white text-xs px-2 py-2">
-          閉じる
-        </button>
-      </div>
-    </div>
-  </div>
 
   <!-- メインコンテンツエリア -->
   <main class="max-w-4xl mx-auto px-3 sm:px-4 pt-4">
@@ -233,7 +234,7 @@
          1. メンバー表作成画面 (TAB: editor)
          ========================================== -->
     <section id="tab-editor" class="space-y-4">
-      
+
       <!-- ツールバー（新規作成・保存状態） -->
       <div class="no-print bg-white rounded-2xl p-3.5 shadow-xs border border-slate-200/80 flex flex-wrap items-center justify-between gap-2">
         <div class="flex items-center gap-2">
@@ -266,6 +267,10 @@
           </div>
         </div>
 
+        <p class="text-[11px] text-slate-500 mb-3 bg-slate-50 px-3 py-1.5 rounded-lg border border-slate-100">
+          <i class="fa-solid fa-circle-info text-navy-700 mr-1"></i>各項目はリストから予測検索して選択できるほか、新しい名称を直接入力すると保存・プレビュー時に自動でマスタ登録されます。
+        </p>
+
         <div class="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
           <!-- 試合日 -->
           <div>
@@ -273,34 +278,75 @@
             <input type="date" id="form-date" onchange="updateFormState()" class="w-full bg-slate-50 border border-slate-300 rounded-xl px-3 py-2.5 text-sm font-medium focus:bg-white focus:outline-none focus:ring-2 focus:ring-navy-700">
           </div>
 
-          <!-- 大会名（選択＋手入力） -->
-          <div>
-            <label class="block text-xs font-bold text-slate-600 mb-1">大会名（リスト選択または直接入力）</label>
+          <!-- 大会名（予測検索＋直接入力） -->
+          <div class="relative ac-wrapper">
+            <label class="block text-xs font-bold text-slate-600 mb-1">大会名（予測検索 / 直接入力）</label>
             <div class="relative">
-              <input type="text" id="form-tournament" list="datalist-tournaments" oninput="updateFormState()" placeholder="例：春季区民大会 1回戦" class="w-full bg-slate-50 border border-slate-300 rounded-xl px-3 py-2.5 text-sm font-medium focus:bg-white focus:outline-none focus:ring-2 focus:ring-navy-700">
-              <datalist id="datalist-tournaments"></datalist>
+              <input type="text" id="form-tournament" autocomplete="off"
+                onfocus="openAutocomplete('tournament')"
+                oninput="updateFormState(); openAutocomplete('tournament')"
+                placeholder="大会名を入力または選択..."
+                class="w-full bg-slate-50 border border-slate-300 rounded-xl pl-3 pr-8 py-2.5 text-sm font-medium focus:bg-white focus:outline-none focus:ring-2 focus:ring-navy-700">
+              <button type="button" onclick="toggleAutocomplete('tournament')" class="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-navy-800 p-1">
+                <i class="fa-solid fa-chevron-down text-xs"></i>
+              </button>
             </div>
+            <div id="ac-tournament" class="ac-dropdown hidden"></div>
           </div>
 
-          <!-- 自チーム名 -->
-          <div>
+          <!-- 自チーム名（予測検索＋直接入力） -->
+          <div class="relative ac-wrapper">
             <label class="block text-xs font-bold text-slate-600 mb-1">自チーム名</label>
-            <input type="text" id="form-my-team" list="datalist-my-teams" oninput="updateFormState()" placeholder="自チーム名を入力" class="w-full bg-slate-50 border border-slate-300 rounded-xl px-3 py-2.5 text-sm font-bold text-navy-900 focus:bg-white focus:outline-none focus:ring-2 focus:ring-navy-700">
-            <datalist id="datalist-my-teams"></datalist>
+            <div class="relative">
+              <input type="text" id="form-my-team" autocomplete="off"
+                onfocus="openAutocomplete('myTeam')"
+                oninput="updateFormState(); openAutocomplete('myTeam')"
+                placeholder="自チーム名を入力または選択..."
+                class="w-full bg-slate-50 border border-slate-300 rounded-xl pl-3 pr-8 py-2.5 text-sm font-bold text-navy-900 focus:bg-white focus:outline-none focus:ring-2 focus:ring-navy-700">
+              <button type="button" onclick="toggleAutocomplete('myTeam')" class="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-navy-800 p-1">
+                <i class="fa-solid fa-chevron-down text-xs"></i>
+              </button>
+            </div>
+            <div id="ac-myTeam" class="ac-dropdown hidden"></div>
           </div>
 
-          <!-- 対戦相手チーム名 -->
-          <div>
-            <label class="block text-xs font-bold text-slate-600 mb-1">対戦チーム名（リスト選択または直接入力）</label>
-            <input type="text" id="form-opponent-team" list="datalist-opponent-teams" oninput="updateFormState()" placeholder="対戦相手のチーム名" class="w-full bg-slate-50 border border-slate-300 rounded-xl px-3 py-2.5 text-sm font-medium focus:bg-white focus:outline-none focus:ring-2 focus:ring-navy-700">
-            <datalist id="datalist-opponent-teams"></datalist>
+          <!-- 対戦チーム名（予測検索強化＋直接入力） -->
+          <div class="relative ac-wrapper">
+            <label class="block text-xs font-bold text-slate-600 mb-1 flex items-center justify-between">
+              <span>対戦チーム名（予測検索 / 直接入力）</span>
+              <span class="text-[10px] text-turf-700 font-bold"><i class="fa-solid fa-magnifying-glass mr-0.5"></i>文字入力で絞り込み</span>
+            </label>
+            <div class="relative">
+              <i class="fa-solid fa-magnifying-glass absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 text-xs pointer-events-none"></i>
+              <input type="text" id="form-opponent-team" autocomplete="off"
+                onfocus="openAutocomplete('opponentTeam')"
+                oninput="updateFormState(); openAutocomplete('opponentTeam')"
+                placeholder="チーム名の一部を入力して検索..."
+                class="w-full bg-slate-50 border border-slate-300 rounded-xl pl-8 pr-8 py-2.5 text-sm font-medium focus:bg-white focus:outline-none focus:ring-2 focus:ring-navy-700">
+              <button type="button" id="btn-clear-opponent" onclick="clearInputField('form-opponent-team', 'opponentTeam')" class="hidden absolute right-7 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 p-1">
+                <i class="fa-solid fa-circle-xmark text-xs"></i>
+              </button>
+              <button type="button" onclick="toggleAutocomplete('opponentTeam')" class="absolute right-2 top-1/2 -translate-y-1/2 text-slate-400 hover:text-navy-800 p-1">
+                <i class="fa-solid fa-chevron-down text-xs"></i>
+              </button>
+            </div>
+            <div id="ac-opponentTeam" class="ac-dropdown hidden"></div>
           </div>
 
-          <!-- 球場名 -->
-          <div>
-            <label class="block text-xs font-bold text-slate-600 mb-1">球場・グラウンド（選択または直接入力）</label>
-            <input type="text" id="form-stadium" list="datalist-stadiums" oninput="updateFormState()" placeholder="例：多摩川緑地野球場 A面" class="w-full bg-slate-50 border border-slate-300 rounded-xl px-3 py-2.5 text-sm font-medium focus:bg-white focus:outline-none focus:ring-2 focus:ring-navy-700">
-            <datalist id="datalist-stadiums"></datalist>
+          <!-- 球場・グラウンド（予測検索＋直接入力） -->
+          <div class="relative ac-wrapper">
+            <label class="block text-xs font-bold text-slate-600 mb-1">球場・グラウンド（選択 / 直接入力）</label>
+            <div class="relative">
+              <input type="text" id="form-stadium" autocomplete="off"
+                onfocus="openAutocomplete('stadium')"
+                oninput="updateFormState(); openAutocomplete('stadium')"
+                placeholder="球場を選択または直接入力..."
+                class="w-full bg-slate-50 border border-slate-300 rounded-xl pl-3 pr-8 py-2.5 text-sm font-medium focus:bg-white focus:outline-none focus:ring-2 focus:ring-navy-700">
+              <button type="button" onclick="toggleAutocomplete('stadium')" class="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-navy-800 p-1">
+                <i class="fa-solid fa-chevron-down text-xs"></i>
+              </button>
+            </div>
+            <div id="ac-stadium" class="ac-dropdown hidden"></div>
           </div>
 
           <!-- 先攻 / 後攻 -->
@@ -314,46 +360,76 @@
           </div>
         </div>
 
-        <!-- 指導者・主将・スコアラー -->
+        <!-- 指導者・スコアラー（予測検索＋直接入力対応） -->
         <div class="mt-4 pt-3.5 border-t border-slate-100 grid grid-cols-2 sm:grid-cols-4 gap-3">
           <!-- 監督 -->
-          <div>
+          <div class="relative ac-wrapper">
             <label class="block text-xs font-bold text-slate-600 mb-1">監督</label>
-            <select id="form-manager" onchange="updateFormState()" class="w-full bg-slate-50 border border-slate-300 rounded-xl px-2.5 py-2.5 text-sm font-medium focus:bg-white focus:outline-none focus:ring-2 focus:ring-navy-700">
-              <option value="">-- 未選択 --</option>
-            </select>
+            <div class="relative">
+              <input type="text" id="form-manager" autocomplete="off"
+                onfocus="openAutocomplete('manager')"
+                oninput="updateFormState(); openAutocomplete('manager')"
+                placeholder="選択 / 直接入力"
+                class="w-full bg-slate-50 border border-slate-300 rounded-xl pl-2.5 pr-7 py-2.5 text-sm font-medium focus:bg-white focus:outline-none focus:ring-2 focus:ring-navy-700">
+              <button type="button" onclick="toggleAutocomplete('manager')" class="absolute right-2 top-1/2 -translate-y-1/2 text-slate-400 hover:text-navy-800 p-1">
+                <i class="fa-solid fa-chevron-down text-xs"></i>
+              </button>
+            </div>
+            <div id="ac-manager" class="ac-dropdown hidden"></div>
           </div>
 
           <!-- コーチ1 -->
-          <div>
+          <div class="relative ac-wrapper">
             <label class="block text-xs font-bold text-slate-600 mb-1">コーチ①</label>
-            <select id="form-coach1" onchange="updateFormState()" class="w-full bg-slate-50 border border-slate-300 rounded-xl px-2.5 py-2.5 text-sm font-medium focus:bg-white focus:outline-none focus:ring-2 focus:ring-navy-700">
-              <option value="">-- なし --</option>
-            </select>
+            <div class="relative">
+              <input type="text" id="form-coach1" autocomplete="off"
+                onfocus="openAutocomplete('coach1')"
+                oninput="updateFormState(); openAutocomplete('coach1')"
+                placeholder="選択 / 直接入力"
+                class="w-full bg-slate-50 border border-slate-300 rounded-xl pl-2.5 pr-7 py-2.5 text-sm font-medium focus:bg-white focus:outline-none focus:ring-2 focus:ring-navy-700">
+              <button type="button" onclick="toggleAutocomplete('coach1')" class="absolute right-2 top-1/2 -translate-y-1/2 text-slate-400 hover:text-navy-800 p-1">
+                <i class="fa-solid fa-chevron-down text-xs"></i>
+              </button>
+            </div>
+            <div id="ac-coach1" class="ac-dropdown hidden"></div>
           </div>
 
           <!-- コーチ2 -->
-          <div>
+          <div class="relative ac-wrapper">
             <label class="block text-xs font-bold text-slate-600 mb-1">コーチ②</label>
-            <select id="form-coach2" onchange="updateFormState()" class="w-full bg-slate-50 border border-slate-300 rounded-xl px-2.5 py-2.5 text-sm font-medium focus:bg-white focus:outline-none focus:ring-2 focus:ring-navy-700">
-              <option value="">-- なし --</option>
-            </select>
+            <div class="relative">
+              <input type="text" id="form-coach2" autocomplete="off"
+                onfocus="openAutocomplete('coach2')"
+                oninput="updateFormState(); openAutocomplete('coach2')"
+                placeholder="選択 / 直接入力"
+                class="w-full bg-slate-50 border border-slate-300 rounded-xl pl-2.5 pr-7 py-2.5 text-sm font-medium focus:bg-white focus:outline-none focus:ring-2 focus:ring-navy-700">
+              <button type="button" onclick="toggleAutocomplete('coach2')" class="absolute right-2 top-1/2 -translate-y-1/2 text-slate-400 hover:text-navy-800 p-1">
+                <i class="fa-solid fa-chevron-down text-xs"></i>
+              </button>
+            </div>
+            <div id="ac-coach2" class="ac-dropdown hidden"></div>
           </div>
 
           <!-- スコアラー -->
-          <div>
+          <div class="relative ac-wrapper">
             <label class="block text-xs font-bold text-slate-600 mb-1">スコアラー</label>
-            <select id="form-scorer" onchange="updateFormState()" class="w-full bg-slate-50 border border-slate-300 rounded-xl px-2.5 py-2.5 text-sm font-medium focus:bg-white focus:outline-none focus:ring-2 focus:ring-navy-700">
-              <option value="">-- 未選択 --</option>
-            </select>
+            <div class="relative">
+              <input type="text" id="form-scorer" autocomplete="off"
+                onfocus="openAutocomplete('scorer')"
+                oninput="updateFormState(); openAutocomplete('scorer')"
+                placeholder="選択 / 直接入力"
+                class="w-full bg-slate-50 border border-slate-300 rounded-xl pl-2.5 pr-7 py-2.5 text-sm font-medium focus:bg-white focus:outline-none focus:ring-2 focus:ring-navy-700">
+              <button type="button" onclick="toggleAutocomplete('scorer')" class="absolute right-2 top-1/2 -translate-y-1/2 text-slate-400 hover:text-navy-800 p-1">
+                <i class="fa-solid fa-chevron-down text-xs"></i>
+              </button>
+            </div>
+            <div id="ac-scorer" class="ac-dropdown hidden"></div>
           </div>
         </div>
 
         <!-- 主将選択 -->
         <div class="mt-3">
-          <label class="block text-xs font-bold text-slate-600 mb-1">
-            主将（メンバー表で氏名に <span class="text-red-600 font-black">◯主</span> マークが付きます）
-          </label>
+          <label class="block text-xs font-bold text-slate-600 mb-1">主将</label>
           <select id="form-captain" onchange="updateFormState()" class="w-full sm:w-1/2 bg-orange-50/70 border border-orange-200 rounded-xl px-3 py-2 text-sm font-bold text-slate-800 focus:bg-white focus:outline-none focus:ring-2 focus:ring-clay-500">
             <option value="">-- 主将を選択 --</option>
           </select>
@@ -423,59 +499,72 @@
         </button>
         <button onclick="shareCurrentLineup()" class="bg-navy-800 hover:bg-navy-900 active:scale-95 text-white font-bold py-3.5 px-4 rounded-2xl shadow-md transition flex items-center justify-center gap-2 text-sm">
           <i class="fa-solid fa-share-nodes"></i>
-          <span>共有URL発行</span>
+          <span>短縮URL共有</span>
         </button>
-        <button onclick="openPreviewModal()" class="col-span-2 sm:col-span-1 bg-clay-500 hover:bg-clay-600 active:scale-95 text-white font-bold py-3.5 px-4 rounded-2xl shadow-md transition flex items-center justify-center gap-2 text-sm">
+        <button onclick="switchTab('preview')" class="col-span-2 sm:col-span-1 bg-clay-500 hover:bg-clay-600 active:scale-95 text-white font-bold py-3.5 px-4 rounded-2xl shadow-md transition flex items-center justify-center gap-2 text-sm">
           <i class="fa-solid fa-file-pdf"></i>
-          <span>プレビュー・PDF作成</span>
+          <span>プレビュー・PDF/共有</span>
         </button>
       </div>
     </section>
 
 
     <!-- ==========================================
-         2. 保存済み一覧画面 (TAB: saved)
+         2. マスタ管理画面 (TAB: master)
          ========================================== -->
-    <section id="tab-saved" class="no-print hidden space-y-4">
+    <section id="tab-master" class="no-print hidden space-y-4">
+
+      <!-- クラウド同期・バックアップカード（マスタ管理画面上部） -->
       <div class="bg-white rounded-2xl p-4 sm:p-5 shadow-xs border border-slate-200/80">
-        <div class="flex items-center justify-between mb-4 pb-2 border-b border-slate-100">
+        <div class="flex flex-wrap items-center justify-between gap-2 pb-3 mb-3 border-b border-slate-100">
           <div>
-            <h2 class="font-bold text-lg text-navy-900 flex items-center gap-2">
-              <i class="fa-solid fa-folder-open text-clay-500"></i>保存済みメンバー表一覧
+            <h2 class="font-bold text-base text-navy-900 flex items-center gap-2">
+              <i class="fa-solid fa-cloud-arrow-up text-sky-600"></i>端末間クラウド同期・データ引き継ぎ
             </h2>
-            <p class="text-xs text-slate-500 mt-0.5">過去のオーダーを編集したり、「複製して新規作成」で別試合に流用できます</p>
+            <p class="text-xs text-slate-500 mt-0.5">チームID（合言葉）を設定すると、別のスマホやPCでもマスタと保存データがリアルタイム同期されます</p>
           </div>
-          <button onclick="createNewFromScratch()" class="bg-navy-800 hover:bg-navy-900 text-white text-xs font-bold px-3.5 py-2.5 rounded-xl shadow-xs transition flex items-center gap-1.5">
-            <i class="fa-solid fa-plus"></i>新規作成
+          <button onclick="openCloudModal()" class="bg-navy-800 hover:bg-navy-900 text-white text-xs font-bold px-3.5 py-2 rounded-xl shadow-xs transition flex items-center gap-1.5">
+            <i class="fa-solid fa-gear"></i>クラウド同期設定
           </button>
         </div>
 
-        <div id="saved-lineups-container" class="space-y-3">
-          <!-- JSで動的生成 -->
+        <div class="flex flex-wrap items-center justify-between gap-2 text-xs">
+          <div id="master-cloud-banner" class="flex items-center gap-2 font-bold text-slate-600 bg-slate-100 px-3 py-2 rounded-xl">
+            <i class="fa-solid fa-hard-drive text-slate-500"></i>
+            <span>現在は端末内（ブラウザ）のみに保存中</span>
+          </div>
+
+          <div class="flex flex-wrap items-center gap-1.5">
+            <button onclick="exportBackupJson()" class="bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold px-3 py-2 rounded-xl transition flex items-center gap-1">
+              <i class="fa-solid fa-download"></i>JSON書き出し
+            </button>
+            <label class="bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold px-3 py-2 rounded-xl transition flex items-center gap-1 cursor-pointer">
+              <i class="fa-solid fa-upload"></i>JSON復元
+              <input type="file" accept=".json,application/json" onchange="importBackupJson(event)" class="hidden">
+            </label>
+            <button onclick="openTransferCodeModal()" class="bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold px-3 py-2 rounded-xl transition flex items-center gap-1">
+              <i class="fa-solid fa-code"></i>引き継ぎコード
+            </button>
+          </div>
         </div>
       </div>
-    </section>
 
-
-    <!-- ==========================================
-         3. マスタ管理画面 (TAB: master)
-         ========================================== -->
-    <section id="tab-master" class="no-print hidden space-y-4">
+      <!-- マスタ登録本体カード -->
       <div class="bg-white rounded-2xl p-4 sm:p-5 shadow-xs border border-slate-200/80">
         <div class="flex flex-wrap items-center justify-between gap-2 mb-4 pb-2 border-b border-slate-100">
           <div>
             <h2 class="font-bold text-lg text-navy-900 flex items-center gap-2">
               <i class="fa-solid fa-database text-turf-600"></i>マスタデータ管理
             </h2>
-            <p class="text-xs text-slate-500 mt-0.5">登録データはブラウザに自動保存されます。デフォルト設定も可能です。</p>
+            <p class="text-xs text-slate-500 mt-0.5">登録データは自動保存されます。デフォルト設定も可能です。</p>
           </div>
           <button onclick="confirmResetMasters()" class="text-xs font-bold text-slate-500 hover:text-red-600 bg-slate-100 hover:bg-red-50 px-3 py-2 rounded-xl transition">
             初期サンプルに戻す
           </button>
         </div>
 
-        <!-- マスタサブタブ（横スクロール対応） -->
-        <div class="flex overflow-x-auto gap-1.5 pb-2 mb-4 border-b border-slate-100 no-scrollbar">
+        <!-- マスタサブタブ -->
+        <div class="flex overflow-x-auto gap-1.5 pb-2 mb-4 border-b border-slate-100">
           <button onclick="switchMasterSubTab('players')" id="msub-players" class="shrink-0 px-3.5 py-2 rounded-xl text-xs font-bold bg-navy-800 text-white transition">
             <i class="fa-solid fa-baseball-bat-ball mr-1"></i>選手登録
           </button>
@@ -500,34 +589,122 @@
       </div>
     </section>
 
+
+    <!-- ==========================================
+         3. 保存済み一覧画面 (TAB: saved)
+         ========================================== -->
+    <section id="tab-saved" class="no-print hidden space-y-4">
+      <div class="bg-white rounded-2xl p-4 sm:p-5 shadow-xs border border-slate-200/80">
+        <div class="flex items-center justify-between mb-4 pb-2 border-b border-slate-100">
+          <div>
+            <h2 class="font-bold text-lg text-navy-900 flex items-center gap-2">
+              <i class="fa-solid fa-folder-open text-clay-500"></i>保存済みメンバー表一覧
+            </h2>
+            <p class="text-xs text-slate-500 mt-0.5">過去のオーダーを編集したり、「複製して新規作成」で別試合に流用できます</p>
+          </div>
+          <button onclick="createNewFromScratch()" class="bg-navy-800 hover:bg-navy-900 text-white text-xs font-bold px-3.5 py-2.5 rounded-xl shadow-xs transition flex items-center gap-1.5">
+            <i class="fa-solid fa-plus"></i>新規作成
+          </button>
+        </div>
+
+        <div id="saved-lineups-container" class="space-y-3">
+          <!-- JSで動的生成 -->
+        </div>
+      </div>
+    </section>
+
+
+    <!-- ==========================================
+         4. プレビュー・PDF/共有タブ (TAB: preview)
+         ========================================== -->
+    <section id="tab-preview" class="hidden">
+      <div class="flex flex-col items-center pb-16 sm:pb-6">
+
+        <!-- 通常プレビュー時の上部アクションバー -->
+        <div id="preview-normal-toolbar" class="no-print w-full max-w-[540px] bg-white rounded-2xl p-3 mb-3 shadow-sm flex flex-wrap items-center justify-between gap-2 border border-slate-200">
+          <button onclick="switchTab('editor')" class="px-3 py-2 rounded-xl font-bold text-xs bg-slate-100 hover:bg-slate-200 text-slate-700 flex items-center gap-1.5">
+            <i class="fa-solid fa-arrow-left"></i>編集画面へ
+          </button>
+
+          <div class="flex flex-wrap items-center gap-1.5">
+            <button onclick="shareCurrentLineup()" class="px-3 py-2 rounded-xl font-bold text-xs bg-navy-800 hover:bg-navy-900 text-white flex items-center gap-1.5 shadow-xs">
+              <i class="fa-solid fa-link"></i>短縮URL共有
+            </button>
+            <button onclick="downloadPdf()" id="btn-download-pdf" class="px-3 py-2 rounded-xl font-bold text-xs bg-turf-600 hover:bg-turf-700 text-white flex items-center gap-1.5 shadow-xs">
+              <i class="fa-solid fa-file-arrow-down"></i>PDF保存
+            </button>
+            <button onclick="window.print()" class="px-3 py-2 rounded-xl font-bold text-xs bg-clay-500 hover:bg-clay-600 text-white flex items-center gap-1.5 shadow-xs">
+              <i class="fa-solid fa-print"></i>A4印刷
+            </button>
+          </div>
+        </div>
+
+        <!-- 共有URL閲覧時の上部バー -->
+        <div id="preview-shared-topbar" class="no-print hidden w-full max-w-[540px] bg-navy-900 text-white rounded-2xl px-4 py-2.5 mb-3 shadow-md flex items-center justify-between gap-2">
+          <div class="flex items-center gap-2 text-xs font-bold">
+            <i class="fa-solid fa-baseball text-turf-400"></i>
+            <span>共有メンバー表</span>
+          </div>
+          <button onclick="exitSharedViewToEditor()" class="text-[11px] font-bold bg-white/15 hover:bg-white/25 px-2.5 py-1 rounded-lg transition">
+            編集モードへ
+          </button>
+        </div>
+
+        <!-- 公式メンバー表用紙コンテナ（縦長ポートレート比率） -->
+        <div id="print-area-wrapper" class="w-full max-w-[540px] bg-white rounded-xl shadow-lg p-2.5 sm:p-5 border border-slate-200">
+          <div id="official-lineup-sheet" class="lineup-sheet border-2 border-slate-900 p-3 sm:p-5 w-full">
+            <!-- JSで縦長公式メンバー表を描画 -->
+          </div>
+        </div>
+
+        <!-- 共有URL閲覧時の下部フローティングアクションバー -->
+        <div id="preview-shared-bottombar" class="no-print hidden fixed bottom-0 inset-x-0 z-50 bg-white/95 backdrop-blur-md border-t border-slate-200 p-3 shadow-[0_-4px_20px_rgba(0,0,0,0.12)]">
+          <div class="max-w-[540px] mx-auto grid grid-cols-2 gap-2.5">
+            <button onclick="downloadPdf()" class="bg-clay-500 hover:bg-clay-600 active:scale-95 text-white font-bold py-3 px-3 rounded-xl text-xs sm:text-sm shadow-sm flex items-center justify-center gap-1.5">
+              <i class="fa-solid fa-file-pdf"></i>
+              <span>PDF保存 / 印刷</span>
+            </button>
+            <button onclick="importSharedLineup()" class="bg-turf-600 hover:bg-turf-700 active:scale-95 text-white font-bold py-3 px-3 rounded-xl text-xs sm:text-sm shadow-sm flex items-center justify-center gap-1.5">
+              <i class="fa-solid fa-download"></i>
+              <span>自分の端末にコピーして編集</span>
+            </button>
+          </div>
+        </div>
+
+      </div>
+    </section>
+
   </main>
 
-  <!-- モバイル用下部固定ナビゲーションバー -->
-  <nav class="no-print md:hidden fixed bottom-0 inset-x-0 bg-white border-t border-slate-200 z-40 px-2 py-1.5 shadow-[0_-4px_12px_rgba(0,0,0,0.05)]">
-    <div class="grid grid-cols-3 gap-1">
+  <!-- モバイル用下部固定4タブナビゲーションバー -->
+  <nav id="mobile-bottom-nav" class="no-print md:hidden fixed bottom-0 inset-x-0 bg-white border-t border-slate-200 z-40 px-1.5 py-1.5 shadow-[0_-4px_12px_rgba(0,0,0,0.05)]">
+    <div class="grid grid-cols-4 gap-1">
       <button onclick="switchTab('editor')" id="nav-mb-editor" class="flex flex-col items-center justify-center py-1.5 rounded-xl text-navy-900 bg-navy-50 font-bold transition">
-        <i class="fa-solid fa-pen-to-square text-lg mb-0.5"></i>
-        <span class="text-[11px]">メンバー表作成</span>
-      </button>
-      <button onclick="switchTab('saved')" id="nav-mb-saved" class="relative flex flex-col items-center justify-center py-1.5 rounded-xl text-slate-500 font-medium transition">
-        <i class="fa-solid fa-folder-open text-lg mb-0.5"></i>
-        <span class="text-[11px]">保存済み一覧</span>
-        <span id="saved-badge-mb" class="absolute top-1 right-6 bg-clay-500 text-white text-[10px] px-1.5 rounded-full font-num font-bold">0</span>
+        <i class="fa-solid fa-pen-to-square text-base mb-0.5"></i>
+        <span class="text-[10px]">メンバー表作成</span>
       </button>
       <button onclick="switchTab('master')" id="nav-mb-master" class="flex flex-col items-center justify-center py-1.5 rounded-xl text-slate-500 font-medium transition">
-        <i class="fa-solid fa-database text-lg mb-0.5"></i>
-        <span class="text-[11px]">マスタ管理</span>
+        <i class="fa-solid fa-database text-base mb-0.5"></i>
+        <span class="text-[10px]">マスタ管理</span>
+      </button>
+      <button onclick="switchTab('saved')" id="nav-mb-saved" class="relative flex flex-col items-center justify-center py-1.5 rounded-xl text-slate-500 font-medium transition">
+        <i class="fa-solid fa-folder-open text-base mb-0.5"></i>
+        <span class="text-[10px]">保存済み一覧</span>
+        <span id="saved-badge-mb" class="absolute top-1 right-3 bg-clay-500 text-white text-[9px] px-1.5 rounded-full font-num font-bold">0</span>
+      </button>
+      <button onclick="switchTab('preview')" id="nav-mb-preview" class="flex flex-col items-center justify-center py-1.5 rounded-xl text-slate-500 font-medium transition">
+        <i class="fa-solid fa-file-pdf text-base mb-0.5"></i>
+        <span class="text-[10px]">PDF/共有</span>
       </button>
     </div>
   </nav>
 
 
   <!-- ==========================================
-       モーダル1：打順ごとの選手＆守備位置選択ドロワー/モーダル
+       モーダル1：打順ごとの選手＆守備位置選択ボトムシート
        ========================================== -->
   <div id="slot-picker-modal" class="no-print fixed inset-0 z-50 hidden items-end sm:items-center justify-center bg-slate-900/60 backdrop-blur-xs">
-    <div class="bg-white w-full sm:max-w-lg rounded-t-3xl sm:rounded-3xl shadow-2xl max-h-[90vh] flex flex-col overflow-hidden animate-slide-up">
-      <!-- ヘッダー -->
+    <div class="bg-white w-full sm:max-w-lg rounded-t-3xl sm:rounded-3xl shadow-2xl max-h-[90vh] flex flex-col overflow-hidden">
       <div class="px-5 py-4 bg-navy-900 text-white flex items-center justify-between shrink-0">
         <div class="flex items-center gap-2.5">
           <span id="picker-order-badge" class="w-8 h-8 rounded-xl bg-clay-500 text-white font-num font-black text-lg flex items-center justify-center">1</span>
@@ -541,20 +718,15 @@
         </button>
       </div>
 
-      <!-- スクロール本体 -->
       <div class="p-4 sm:p-5 overflow-y-auto space-y-5 flex-1">
-        <!-- ステップ1: 守備位置選択 -->
         <div>
           <label class="block text-xs font-bold text-slate-600 mb-2 flex items-center justify-between">
             <span>① 守備位置を選択</span>
-            <span class="text-[11px] text-slate-400 font-normal">※他打順で使用中は「入替」表示</span>
+            <span class="text-[11px] text-slate-400 font-normal">※他打順で使用中は自動入替</span>
           </label>
-          <div id="picker-positions-grid" class="grid grid-cols-5 gap-2">
-            <!-- JSで動的生成 (1投〜9右, DH) -->
-          </div>
+          <div id="picker-positions-grid" class="grid grid-cols-5 gap-2"></div>
         </div>
 
-        <!-- ステップ2: 選手選択 -->
         <div>
           <div class="flex items-center justify-between mb-2">
             <label class="text-xs font-bold text-slate-600">② 選手を選択</label>
@@ -562,13 +734,10 @@
               <i class="fa-solid fa-eraser mr-1"></i>この打順を空欄にする
             </button>
           </div>
-          <div id="picker-players-list" class="space-y-1.5 max-h-64 overflow-y-auto pr-1">
-            <!-- JSで動的生成 -->
-          </div>
+          <div id="picker-players-list" class="space-y-1.5 max-h-64 overflow-y-auto pr-1"></div>
         </div>
       </div>
 
-      <!-- フッター -->
       <div class="p-4 border-t border-slate-100 bg-slate-50 flex justify-end gap-2 shrink-0">
         <button onclick="closeSlotPicker()" class="w-full sm:w-auto px-6 py-3 rounded-xl font-bold text-sm bg-navy-800 text-white hover:bg-navy-900 transition shadow-sm">
           完了
@@ -589,9 +758,7 @@
           <i class="fa-solid fa-xmark"></i>
         </button>
       </div>
-      <div id="bench-candidates-list" class="p-4 overflow-y-auto space-y-1.5 flex-1">
-        <!-- JSで動的生成 -->
-      </div>
+      <div id="bench-candidates-list" class="p-4 overflow-y-auto space-y-1.5 flex-1"></div>
       <div class="p-3.5 border-t border-slate-100 bg-slate-50 text-right">
         <button onclick="closeBenchAddModal()" class="px-5 py-2.5 rounded-xl font-bold text-sm bg-slate-200 text-slate-700 hover:bg-slate-300">閉じる</button>
       </div>
@@ -600,65 +767,34 @@
 
 
   <!-- ==========================================
-       モーダル3：公式メンバー表プレビュー・PDF・印刷・共有モーダル
-       ========================================== -->
-  <div id="preview-modal" class="fixed inset-0 z-50 hidden bg-slate-900/80 backdrop-blur-xs overflow-y-auto">
-    <div class="min-h-screen flex flex-col items-center py-4 px-2 sm:px-4">
-      
-      <!-- アクションバー（印刷時は非表示） -->
-      <div class="no-print w-full max-w-3xl bg-white rounded-2xl p-3 sm:p-4 mb-4 shadow-xl flex flex-wrap items-center justify-between gap-2 sticky top-2 z-10 border border-slate-200">
-        <button onclick="closePreviewModal()" class="px-3.5 py-2 rounded-xl font-bold text-xs sm:text-sm bg-slate-100 hover:bg-slate-200 text-slate-700 flex items-center gap-1.5">
-          <i class="fa-solid fa-arrow-left"></i>編集に戻る
-        </button>
-
-        <div class="flex flex-wrap items-center gap-2">
-          <button onclick="shareCurrentLineup()" class="px-3.5 py-2 rounded-xl font-bold text-xs sm:text-sm bg-navy-800 hover:bg-navy-900 text-white flex items-center gap-1.5 shadow-xs">
-            <i class="fa-solid fa-link"></i>共有URLコピー
-          </button>
-          <button onclick="downloadPdf()" id="btn-download-pdf" class="px-3.5 py-2 rounded-xl font-bold text-xs sm:text-sm bg-turf-600 hover:bg-turf-700 text-white flex items-center gap-1.5 shadow-xs">
-            <i class="fa-solid fa-file-arrow-down"></i>PDF保存
-          </button>
-          <button onclick="window.print()" class="px-3.5 py-2 rounded-xl font-bold text-xs sm:text-sm bg-clay-500 hover:bg-clay-600 text-white flex items-center gap-1.5 shadow-xs">
-            <i class="fa-solid fa-print"></i>A4印刷
-          </button>
-        </div>
-      </div>
-
-      <!-- 公式メンバー表用紙コンテナ（印刷対象） -->
-      <div id="print-area-wrapper" class="w-full max-w-[760px] bg-white rounded-xl sm:rounded-2xl shadow-2xl p-3 sm:p-6 overflow-x-auto">
-        <div id="official-lineup-sheet" class="lineup-sheet border-2 border-slate-900 p-4 sm:p-6 min-w-[600px]">
-          <!-- JSで公式メンバー表を描画 -->
-        </div>
-      </div>
-
-      <p class="no-print text-white/80 text-xs mt-3 text-center">
-        ※「A4印刷」または「PDF保存」から、審判・本部提出用のA4縦サイズで出力できます。
-      </p>
-    </div>
-  </div>
-
-
-  <!-- ==========================================
-       モーダル4：共有URL表示＆コピーモーダル
+       モーダル3：短縮共有URL表示＆コピーモーダル
        ========================================== -->
   <div id="share-modal" class="no-print fixed inset-0 z-50 hidden items-center justify-center bg-slate-900/60 backdrop-blur-xs p-4">
     <div class="bg-white w-full max-w-md rounded-3xl shadow-2xl p-6 border border-slate-100">
       <div class="flex items-center justify-between mb-3">
         <h3 class="font-bold text-lg text-navy-900 flex items-center gap-2">
-          <i class="fa-solid fa-share-nodes text-turf-600"></i>メンバー表をURLで共有
+          <i class="fa-solid fa-share-nodes text-turf-600"></i>共有用 短縮URLを発行
         </h3>
         <button onclick="closeShareModal()" class="w-8 h-8 rounded-full bg-slate-100 flex items-center justify-center text-slate-600">
           <i class="fa-solid fa-xmark"></i>
         </button>
       </div>
-      <p class="text-xs text-slate-600 leading-relaxed mb-3">
-        このURLをLINEやメールで送信すると、受け取った相手がスマホ・PCでそのままメンバー表の確認・PDF保存・端末への取り込みを行えます。
-      </p>
-      <div class="bg-slate-100 p-2.5 rounded-xl border border-slate-200 mb-4">
-        <input type="text" id="share-url-input" readonly class="w-full bg-transparent text-xs font-mono text-slate-700 focus:outline-none">
+
+      <div id="share-status-badge" class="mb-2.5 flex items-center gap-2 text-xs font-bold text-turf-700 bg-turf-50 px-3 py-1.5 rounded-lg border border-turf-200">
+        <i class="fa-solid fa-spinner fa-spin"></i>
+        <span>短縮URLを生成しています...</span>
       </div>
+
+      <p class="text-xs text-slate-600 leading-relaxed mb-3">
+        このURLをLINEやメールで送信すると、受け取った相手がスマホ画面で縦長メンバー表（控え選手含む）の確認・PDF保存・複製編集を行えます。
+      </p>
+
+      <div class="bg-slate-100 p-3 rounded-xl border border-slate-200 mb-4 flex items-center gap-2">
+        <input type="text" id="share-url-input" readonly class="w-full bg-transparent text-xs sm:text-sm font-mono font-bold text-navy-900 focus:outline-none">
+      </div>
+
       <div class="flex gap-2">
-        <button onclick="copyShareUrl()" class="flex-1 bg-turf-600 hover:bg-turf-700 text-white font-bold py-3 rounded-xl text-sm shadow-sm transition flex items-center justify-center gap-2">
+        <button onclick="copyShareUrl()" class="flex-1 bg-turf-600 hover:bg-turf-700 active:scale-95 text-white font-bold py-3 rounded-xl text-sm shadow-sm transition flex items-center justify-center gap-2">
           <i class="fa-regular fa-copy"></i>URLをコピーする
         </button>
         <button onclick="closeShareModal()" class="px-4 py-3 rounded-xl font-bold text-sm bg-slate-100 text-slate-700 hover:bg-slate-200">
@@ -670,7 +806,272 @@
 
 
   <!-- ==========================================
-       JavaScript アプリケーションロジック
+       モーダル4：選手一括登録モーダル
+       ========================================== -->
+  <div id="bulk-player-modal" class="no-print fixed inset-0 z-50 hidden items-center justify-center bg-slate-900/60 backdrop-blur-xs p-4">
+    <div class="bg-white w-full max-w-lg rounded-3xl shadow-2xl p-5 sm:p-6 border border-slate-100 max-h-[90vh] flex flex-col">
+      <div class="flex items-center justify-between mb-3 shrink-0">
+        <h3 class="font-bold text-lg text-navy-900 flex items-center gap-2">
+          <i class="fa-solid fa-users-gear text-turf-600"></i>選手の一括登録
+        </h3>
+        <button onclick="closeBulkPlayerModal()" class="w-8 h-8 rounded-full bg-slate-100 flex items-center justify-center text-slate-600">
+          <i class="fa-solid fa-xmark"></i>
+        </button>
+      </div>
+
+      <p class="text-xs text-slate-600 leading-relaxed mb-3 shrink-0">
+        1行につき1名ずつ、<span class="font-bold text-navy-900">「背番号 氏名 カテゴリー」</span>の順に入力（またはExcel等から貼り付け）してください。<br>
+        <span class="text-slate-500">※スペース・タブ・カンマ区切りに対応。カテゴリーは省略可能です。</span>
+      </p>
+
+      <textarea id="bulk-player-textarea" rows="8"
+        placeholder="入力例：&#10;10 山田太郎 高学年&#10;1 鈴木陽向 高学年&#10;2 高橋颯真 5年&#10;3 田中陸斗"
+        class="w-full flex-1 bg-slate-50 border border-slate-300 rounded-2xl p-3.5 text-sm font-mono focus:bg-white focus:outline-none focus:ring-2 focus:ring-navy-700 mb-4"></textarea>
+
+      <div class="flex justify-end gap-2 shrink-0">
+        <button onclick="closeBulkPlayerModal()" class="px-4 py-2.5 rounded-xl font-bold text-sm bg-slate-100 text-slate-700 hover:bg-slate-200">
+          キャンセル
+        </button>
+        <button onclick="executeBulkPlayerRegister()" class="px-5 py-2.5 rounded-xl font-bold text-sm bg-turf-600 hover:bg-turf-700 text-white shadow-sm flex items-center gap-1.5">
+          <i class="fa-solid fa-check"></i>一括登録を実行
+        </button>
+      </div>
+    </div>
+  </div>
+
+
+  <!-- ==========================================
+       モーダル5：クラウド同期（Firebase Firestore連携）モーダル
+       ========================================== -->
+  <div id="cloud-modal" class="no-print fixed inset-0 z-50 hidden items-center justify-center bg-slate-900/60 backdrop-blur-xs p-4">
+    <div class="bg-white w-full max-w-md rounded-3xl shadow-2xl p-6 border border-slate-100 max-h-[90vh] overflow-y-auto">
+      <div class="flex items-center justify-between mb-3">
+        <h3 class="font-bold text-lg text-navy-900 flex items-center gap-2">
+          <i class="fa-solid fa-cloud text-sky-600"></i>クラウド同期設定
+        </h3>
+        <button onclick="closeCloudModal()" class="w-8 h-8 rounded-full bg-slate-100 flex items-center justify-center text-slate-600">
+          <i class="fa-solid fa-xmark"></i>
+        </button>
+      </div>
+
+      <p class="text-xs text-slate-600 leading-relaxed mb-4">
+        チーム専用の「<span class="font-bold text-navy-900">チームID（合言葉）</span>」を設定すると、スマホ・PC・別ブラウザ間でマスタデータと保存済みメンバー表がリアルタイムに自動同期されます。
+      </p>
+
+      <div id="cloud-modal-status-box" class="mb-4 p-3 rounded-xl bg-slate-100 border border-slate-200 text-xs font-bold text-slate-700">
+        状態: 未接続（端末内保存モード）
+      </div>
+
+      <div class="space-y-3 mb-5">
+        <div>
+          <label class="block text-xs font-bold text-slate-600 mb-1">チームID（半角英数字・ハイフン推奨）</label>
+          <div class="flex gap-2">
+            <input type="text" id="cloud-team-id-input" placeholder="例: team-2026"
+              class="flex-1 bg-slate-50 border border-slate-300 rounded-xl px-3.5 py-2.5 text-sm font-mono font-bold focus:bg-white focus:outline-none focus:ring-2 focus:ring-navy-700">
+            <button type="button" onclick="generateRandomTeamId()" class="px-3 py-2.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-xs font-bold text-slate-700 shrink-0" title="ランダムID生成">
+              自動生成
+            </button>
+          </div>
+        </div>
+
+        <button type="button" onclick="connectCloudSyncFromInput()" class="w-full bg-navy-800 hover:bg-navy-900 active:scale-95 text-white font-bold py-3 rounded-xl text-sm shadow-sm transition flex items-center justify-center gap-2">
+          <i class="fa-solid fa-rotate"></i>このチームIDでクラウド同期を開始
+        </button>
+      </div>
+
+      <div id="cloud-invite-section" class="hidden pt-4 border-t border-slate-100 space-y-2.5">
+        <div class="text-xs font-bold text-navy-900">スタッフ・保護者への共有</div>
+        <p class="text-[11px] text-slate-500">以下の招待URLを開くと、同じチームIDへ自動接続してマスタが同期されます。</p>
+        <button type="button" onclick="copyCloudInviteUrl()" class="w-full bg-turf-600 hover:bg-turf-700 text-white font-bold py-2.5 rounded-xl text-xs shadow-xs transition flex items-center justify-center gap-1.5">
+          <i class="fa-solid fa-link"></i>スタッフ招待URLをコピー（?team=付き）
+        </button>
+        <button type="button" onclick="disconnectCloudSync()" class="w-full bg-slate-100 hover:bg-red-50 text-slate-600 hover:text-red-600 font-bold py-2 rounded-xl text-xs transition">
+          クラウド同期を解除する
+        </button>
+      </div>
+    </div>
+  </div>
+
+
+  <!-- ==========================================
+       モーダル6：引き継ぎコード（テキストバックアップ）モーダル
+       ========================================== -->
+  <div id="transfer-code-modal" class="no-print fixed inset-0 z-50 hidden items-center justify-center bg-slate-900/60 backdrop-blur-xs p-4">
+    <div class="bg-white w-full max-w-lg rounded-3xl shadow-2xl p-6 border border-slate-100 max-h-[90vh] flex flex-col">
+      <div class="flex items-center justify-between mb-3 shrink-0">
+        <h3 class="font-bold text-lg text-navy-900 flex items-center gap-2">
+          <i class="fa-solid fa-code text-navy-800"></i>引き継ぎコード（書き出し・復元）
+        </h3>
+        <button onclick="closeTransferCodeModal()" class="w-8 h-8 rounded-full bg-slate-100 flex items-center justify-center text-slate-600">
+          <i class="fa-solid fa-xmark"></i>
+        </button>
+      </div>
+      <p class="text-xs text-slate-600 mb-3 shrink-0">
+        下のコードをコピーして別端末の同じ画面に貼り付け「コードから復元」を押すと、全マスタと保存済みデータを移行できます。
+      </p>
+      <textarea id="transfer-code-textarea" rows="6" class="w-full flex-1 bg-slate-50 border border-slate-300 rounded-2xl p-3 text-xs font-mono mb-4 focus:bg-white focus:outline-none"></textarea>
+      <div class="flex flex-wrap gap-2 justify-end shrink-0">
+        <button onclick="copyTransferCode()" class="px-4 py-2.5 rounded-xl font-bold text-xs bg-navy-800 text-white hover:bg-navy-900">
+          <i class="fa-regular fa-copy mr-1"></i>コードをコピー
+        </button>
+        <button onclick="restoreFromTransferCode()" class="px-4 py-2.5 rounded-xl font-bold text-xs bg-turf-600 text-white hover:bg-turf-700">
+          <i class="fa-solid fa-file-import mr-1"></i>コードから復元
+        </button>
+      </div>
+    </div>
+  </div>
+
+
+  <!-- ==========================================
+       Firebase Firestore リアルタイム同期モジュール
+       ========================================== -->
+  <script type="module">
+    import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
+    import { getAuth, signInAnonymously, signInWithCustomToken } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
+    import { getFirestore, doc, setDoc, onSnapshot } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
+
+    let db = null;
+    let auth = null;
+    let currentUser = null;
+    let unsubscribeSnapshot = null;
+    let isApplyingRemoteUpdate = false;
+
+    const appId = typeof __app_id !== 'undefined' ? __app_id : 'baseball-lineup-app';
+
+    async function initFirebaseBackend() {
+      try {
+        if (typeof __firebase_config === 'undefined' || !__firebase_config) {
+          console.info('Firebase config not provided; running in local storage mode.');
+          return;
+        }
+        const firebaseConfig = JSON.parse(__firebase_config);
+        const app = initializeApp(firebaseConfig);
+        auth = getAuth(app);
+        db = getFirestore(app);
+
+        // RULE 3: Auth Before Queries
+        if (typeof __initial_auth_token !== 'undefined' && __initial_auth_token) {
+          const cred = await signInWithCustomToken(auth, __initial_auth_token);
+          currentUser = cred.user;
+        } else {
+          const cred = await signInAnonymously(auth);
+          currentUser = cred.user;
+        }
+
+        // URLパラメータ ?team= または保存済みチームIDがあれば自動接続
+        const urlParams = new URLSearchParams(window.location.search);
+        const urlTeamId = (urlParams.get('team') || '').trim();
+        const savedTeamId = (localStorage.getItem('jbb_cloud_team_id') || '').trim();
+        const targetTeamId = urlTeamId || savedTeamId;
+
+        if (targetTeamId) {
+          await window.cloudSyncBridge.connect(targetTeamId, Boolean(urlTeamId));
+        }
+      } catch (err) {
+        console.warn('Firebase initialization skipped or failed:', err);
+      }
+    }
+
+    window.cloudSyncBridge = {
+      isAvailable: () => Boolean(db && currentUser),
+      getTeamId: () => localStorage.getItem('jbb_cloud_team_id') || '',
+
+      async connect(rawTeamId, fromInviteLink = false) {
+        const teamId = String(rawTeamId || '').trim().replace(/[^a-zA-Z0-9_-]/g, '');
+        if (!teamId) {
+          window.showToast?.('有効なチームID（半角英数字・ハイフン）を入力してください', 'error');
+          return false;
+        }
+
+        localStorage.setItem('jbb_cloud_team_id', teamId);
+        window.updateCloudUiStatus?.(teamId, db && currentUser ? 'connecting' : 'local-only');
+
+        if (!db || !currentUser) {
+          window.showToast?.(`チームID「${teamId}」を設定しました（現在オフライン・端末内保存モード）`, 'info');
+          return true;
+        }
+
+        if (unsubscribeSnapshot) {
+          unsubscribeSnapshot();
+          unsubscribeSnapshot = null;
+        }
+
+        // RULE 1: Strict Path /artifacts/{appId}/public/data/{collectionName}/{documentId}
+        const docRef = doc(db, 'artifacts', appId, 'public', 'data', 'team_workspaces', teamId);
+        let isFirstSnapshot = true;
+
+        unsubscribeSnapshot = onSnapshot(
+          docRef,
+          async (snap) => {
+            window.updateCloudUiStatus?.(teamId, 'connected');
+            if (snap.exists()) {
+              const data = snap.data();
+              isApplyingRemoteUpdate = true;
+              try {
+                if (data.mastersJson) {
+                  const remoteMasters = JSON.parse(data.mastersJson);
+                  window.applyRemoteCloudData?.(remoteMasters, data.savedLineupsJson ? JSON.parse(data.savedLineupsJson) : null);
+                }
+              } finally {
+                isApplyingRemoteUpdate = false;
+              }
+              if (isFirstSnapshot && fromInviteLink) {
+                window.showToast?.(`チーム「${teamId}」のクラウドデータを同期しました！`);
+              }
+            } else {
+              // クラウドにまだデータが無ければ現在の端末データを初期アップロード
+              await this.pushAll();
+              window.showToast?.(`チームID「${teamId}」を新規作成しクラウドへ保存しました！`);
+            }
+            isFirstSnapshot = false;
+          },
+          (error) => {
+            console.error('Firestore onSnapshot error:', error);
+            window.updateCloudUiStatus?.(teamId, 'error');
+            window.showToast?.('クラウド同期の通信エラーが発生しました', 'error');
+          }
+        );
+
+        return true;
+      },
+
+      async pushAll() {
+        if (isApplyingRemoteUpdate) return;
+        const teamId = this.getTeamId();
+        if (!teamId || !db || !currentUser) return;
+
+        try {
+          const docRef = doc(db, 'artifacts', appId, 'public', 'data', 'team_workspaces', teamId);
+          const payload = window.getLocalDataForCloud?.();
+          if (!payload) return;
+
+          await setDoc(docRef, {
+            teamId,
+            mastersJson: JSON.stringify(payload.masters),
+            savedLineupsJson: JSON.stringify(payload.savedLineups),
+            updatedAt: new Date().toISOString()
+          }, { merge: true });
+        } catch (err) {
+          console.error('Firestore push error:', err);
+        }
+      },
+
+      disconnect() {
+        if (unsubscribeSnapshot) {
+          unsubscribeSnapshot();
+          unsubscribeSnapshot = null;
+        }
+        localStorage.removeItem('jbb_cloud_team_id');
+        window.updateCloudUiStatus?.('', 'disconnected');
+      }
+    };
+
+    initFirebaseBackend();
+  </script>
+
+
+  <!-- ==========================================
+       メインアプリケーションロジック
        ========================================== -->
   <script>
     /**
@@ -696,25 +1097,25 @@
     };
 
     /**
-     * 初期サンプルマスタデータ（日本の少年野球らしいリアルなプリセット）
+     * 初期サンプルマスタデータ
      */
     function getDefaultMasters() {
       return {
         players: [
-          { id: 'p1', name: '佐藤 翔太', number: '10', isCaptain: true, category: 'Aチーム(高学年)' },
-          { id: 'p2', name: '鈴木 陽向', number: '1', isCaptain: false, category: 'Aチーム(高学年)' },
-          { id: 'p3', name: '高橋 颯真', number: '2', isCaptain: false, category: 'Aチーム(高学年)' },
-          { id: 'p4', name: '田中 陸斗', number: '3', isCaptain: false, category: 'Aチーム(高学年)' },
-          { id: 'p5', name: '伊藤 蓮', number: '4', isCaptain: false, category: 'Aチーム(高学年)' },
-          { id: 'p6', name: '渡辺 悠真', number: '5', isCaptain: false, category: 'Aチーム(高学年)' },
-          { id: 'p7', name: '山本 湊', number: '6', isCaptain: false, category: 'Aチーム(高学年)' },
-          { id: 'p8', name: '中村 朝陽', number: '7', isCaptain: false, category: 'Aチーム(高学年)' },
-          { id: 'p9', name: '小林 樹', number: '8', isCaptain: false, category: 'Aチーム(高学年)' },
-          { id: 'p10', name: '加藤 暖', number: '9', isCaptain: false, category: 'Aチーム(高学年)' },
-          { id: 'p11', name: '吉田 蒼空', number: '11', isCaptain: false, category: 'Aチーム(高学年)' },
-          { id: 'p12', name: '山田 律', number: '12', isCaptain: false, category: 'Bチーム(低学年)' },
-          { id: 'p13', name: '佐々木 結翔', number: '14', isCaptain: true, category: 'Bチーム(低学年)' },
-          { id: 'p14', name: '松本 大和', number: '15', isCaptain: false, category: 'Bチーム(低学年)' }
+          { id: 'p1', name: '佐藤 翔太', number: '10', isCaptain: true, category: '6年' },
+          { id: 'p2', name: '鈴木 陽向', number: '1', isCaptain: false, category: '6年' },
+          { id: 'p3', name: '高橋 颯真', number: '2', isCaptain: false, category: '6年' },
+          { id: 'p4', name: '田中 陸斗', number: '3', isCaptain: false, category: '6年' },
+          { id: 'p5', name: '伊藤 蓮', number: '4', isCaptain: false, category: '6年' },
+          { id: 'p6', name: '渡辺 悠真', number: '5', isCaptain: false, category: '6年' },
+          { id: 'p7', name: '山本 湊', number: '6', isCaptain: false, category: '6年' },
+          { id: 'p8', name: '中村 朝陽', number: '7', isCaptain: false, category: '6年' },
+          { id: 'p9', name: '小林 樹', number: '8', isCaptain: false, category: '6年' },
+          { id: 'p10', name: '加藤 暖', number: '9', isCaptain: false, category: '6年' },
+          { id: 'p11', name: '吉田 蒼空', number: '11', isCaptain: false, category: '5年' },
+          { id: 'p12', name: '山田 律', number: '12', isCaptain: false, category: '5年' },
+          { id: 'p13', name: '佐々木 結翔', number: '14', isCaptain: false, category: '5年' },
+          { id: 'p14', name: '松本 大和', number: '15', isCaptain: false, category: '5年' }
         ],
         staff: [
           { id: 's1', name: '佐藤 健一', role: '監督', isDefaultManager: true },
@@ -757,9 +1158,15 @@
     let currentLineup = null;
     let activeTab = 'editor';
     let activeMasterSubTab = 'players';
-    let editingSlotIndex = null; // 0〜8
-    let editingMasterId = null; // マスタ編集時の一時ID
+    let editingSlotIndex = null;
+    let editingMasterId = null;
     let isViewingShared = false;
+
+    // 選手マスタ管理用ステート
+    let lastRegisteredPlayerCategory = '';
+    let playerMasterCategoryFilter = 'ALL';
+    let playerMasterSearchQuery = '';
+    let selectedPlayerIds = new Set();
 
     /**
      * 本日の日付文字列 YYYY-MM-DD を取得
@@ -773,7 +1180,7 @@
     }
 
     /**
-     * 初期メンバー表オブジェクトの生成（マスタのデフォルト値を自動適用）
+     * 初期メンバー表オブジェクトの生成
      */
     function createEmptyLineup() {
       const defTeam = masters.myTeams.find(t => t.isDefault) || masters.myTeams[0];
@@ -783,7 +1190,7 @@
       const defCaptain = masters.players.find(p => p.isCaptain);
 
       return {
-        id: null, // 未保存時はnull
+        id: null,
         updatedAt: null,
         date: getTodayString(),
         categoryFilter: 'ALL',
@@ -798,7 +1205,7 @@
         scorer: defScorer ? defScorer.name : '',
         captainId: defCaptain ? defCaptain.id : '',
         starters: Array.from({ length: 9 }, () => ({ playerId: '', position: '' })),
-        bench: [] // playerId の配列
+        bench: []
       };
     }
 
@@ -807,17 +1214,28 @@
      */
     window.addEventListener('DOMContentLoaded', () => {
       loadFromStorage();
-      
+
+      // 外側クリックで予測検索ドロップダウンを閉じる
+      document.addEventListener('click', (e) => {
+        if (!e.target.closest('.ac-wrapper')) {
+          closeAllAutocompletes();
+        }
+      });
+
+      // 既に保存されているチームIDがあればUIステータスに反映
+      const savedTeamId = localStorage.getItem('jbb_cloud_team_id') || '';
+      if (savedTeamId) {
+        updateCloudUiStatus(savedTeamId, 'connecting');
+      }
+
       // URLハッシュに共有データがあるかチェック
       const sharedData = parseShareHash();
       if (sharedData) {
         currentLineup = sharedData;
         isViewingShared = true;
-        document.getElementById('shared-banner').classList.remove('hidden');
         renderAll();
-        openPreviewModal();
+        enterSharedViewMode();
       } else {
-        // 下書きがあれば復元、なければ新規作成
         const draft = localStorage.getItem(STORAGE_KEYS.DRAFT);
         if (draft) {
           try {
@@ -833,15 +1251,16 @@
     });
 
     /**
-     * LocalStorage 読み込み・保存
+     * LocalStorage ＋ クラウド同期ブリッジ
      */
     function loadFromStorage() {
       try {
         const storedMasters = localStorage.getItem(STORAGE_KEYS.MASTERS);
         if (storedMasters) {
-          masters = JSON.parse(storedMasters);
+          const parsed = JSON.parse(storedMasters);
+          masters = { ...getDefaultMasters(), ...parsed };
         } else {
-          saveMastersToStorage();
+          localStorage.setItem(STORAGE_KEYS.MASTERS, JSON.stringify(masters));
         }
 
         const storedLineups = localStorage.getItem(STORAGE_KEYS.SAVED_LINEUPS);
@@ -855,6 +1274,7 @@
 
     function saveMastersToStorage() {
       localStorage.setItem(STORAGE_KEYS.MASTERS, JSON.stringify(masters));
+      window.cloudSyncBridge?.pushAll();
     }
 
     function saveDraftToStorage() {
@@ -866,6 +1286,403 @@
     function saveLineupsListToStorage() {
       localStorage.setItem(STORAGE_KEYS.SAVED_LINEUPS, JSON.stringify(savedLineups));
       updateSavedBadges();
+      window.cloudSyncBridge?.pushAll();
+    }
+
+    // クラウドモジュールから呼ばれるコールバック群
+    window.getLocalDataForCloud = () => ({ masters, savedLineups });
+
+    window.applyRemoteCloudData = (remoteMasters, remoteSavedLineups) => {
+      if (remoteMasters) {
+        masters = { ...getDefaultMasters(), ...remoteMasters };
+        localStorage.setItem(STORAGE_KEYS.MASTERS, JSON.stringify(masters));
+      }
+      if (Array.isArray(remoteSavedLineups)) {
+        savedLineups = remoteSavedLineups;
+        localStorage.setItem(STORAGE_KEYS.SAVED_LINEUPS, JSON.stringify(savedLineups));
+      }
+      if (!isViewingShared) {
+        renderAll();
+      }
+    };
+
+    window.updateCloudUiStatus = (teamId, state) => {
+      const dot = document.getElementById('cloud-status-dot');
+      const label = document.getElementById('header-cloud-label');
+      const masterBanner = document.getElementById('master-cloud-banner');
+      const modalStatusBox = document.getElementById('cloud-modal-status-box');
+      const inviteSection = document.getElementById('cloud-invite-section');
+      const idInput = document.getElementById('cloud-team-id-input');
+
+      if (idInput && teamId && !idInput.value) {
+        idInput.value = teamId;
+      }
+
+      if (state === 'connected' || state === 'connecting' || state === 'local-only') {
+        dot.className = state === 'connected' ? 'w-2 h-2 rounded-full bg-emerald-400 animate-pulse' : 'w-2 h-2 rounded-full bg-amber-400';
+        label.textContent = teamId;
+        if (masterBanner) {
+          masterBanner.className = 'flex items-center gap-2 font-bold text-turf-700 bg-turf-50 border border-turf-200 px-3 py-2 rounded-xl';
+          masterBanner.innerHTML = `<i class="fa-solid fa-cloud-check"></i><span>クラウド同期中（チームID: ${escapeHtml(teamId)}）</span>`;
+        }
+        if (modalStatusBox) {
+          modalStatusBox.className = 'mb-4 p-3 rounded-xl bg-turf-50 border border-turf-200 text-xs font-bold text-turf-700';
+          modalStatusBox.innerHTML = `<i class="fa-solid fa-circle-check mr-1.5"></i>同期中：チームID「${escapeHtml(teamId)}」`;
+        }
+        if (inviteSection) inviteSection.classList.remove('hidden');
+      } else {
+        dot.className = 'w-2 h-2 rounded-full bg-slate-400';
+        label.textContent = 'クラウド同期';
+        if (masterBanner) {
+          masterBanner.className = 'flex items-center gap-2 font-bold text-slate-600 bg-slate-100 px-3 py-2 rounded-xl';
+          masterBanner.innerHTML = `<i class="fa-solid fa-hard-drive text-slate-500"></i><span>現在は端末内（ブラウザ）のみに保存中</span>`;
+        }
+        if (modalStatusBox) {
+          modalStatusBox.className = 'mb-4 p-3 rounded-xl bg-slate-100 border border-slate-200 text-xs font-bold text-slate-700';
+          modalStatusBox.textContent = '状態: 未接続（端末内保存モード）';
+        }
+        if (inviteSection) inviteSection.classList.add('hidden');
+      }
+    };
+
+    /**
+     * クラウド同期モーダル操作
+     */
+    function openCloudModal() {
+      const savedTeamId = localStorage.getItem('jbb_cloud_team_id') || '';
+      document.getElementById('cloud-team-id-input').value = savedTeamId;
+      const modal = document.getElementById('cloud-modal');
+      modal.classList.remove('hidden');
+      modal.classList.add('flex');
+    }
+
+    function closeCloudModal() {
+      const modal = document.getElementById('cloud-modal');
+      modal.classList.add('hidden');
+      modal.classList.remove('flex');
+    }
+
+    function generateRandomTeamId() {
+      const chars = 'abcdefghjkmnpqrstuvwxyz23456789';
+      let rand = '';
+      for (let i = 0; i < 6; i++) rand += chars[Math.floor(Math.random() * chars.length)];
+      document.getElementById('cloud-team-id-input').value = `team-${rand}`;
+    }
+
+    async function connectCloudSyncFromInput() {
+      const val = document.getElementById('cloud-team-id-input').value;
+      const ok = await window.cloudSyncBridge?.connect(val, false);
+      if (ok) {
+        closeCloudModal();
+      }
+    }
+
+    function disconnectCloudSync() {
+      openConfirmModal(
+        'クラウド同期の解除',
+        'クラウド同期を解除しますか？（端末内に残っているデータは消えません）',
+        () => {
+          window.cloudSyncBridge?.disconnect();
+          document.getElementById('cloud-team-id-input').value = '';
+          closeCloudModal();
+          showToast('クラウド同期を解除しました');
+        }
+      );
+    }
+
+    function copyCloudInviteUrl() {
+      const teamId = localStorage.getItem('jbb_cloud_team_id') || document.getElementById('cloud-team-id-input').value.trim();
+      if (!teamId) return;
+      const urlObj = new URL(window.location.href.split('#')[0]);
+      urlObj.searchParams.set('team', teamId);
+      const inviteUrl = urlObj.toString();
+
+      const tempInput = document.createElement('input');
+      tempInput.value = inviteUrl;
+      document.body.appendChild(tempInput);
+      tempInput.select();
+      document.execCommand('copy');
+      document.body.removeChild(tempInput);
+      showToast('スタッフ招待URLをコピーしました！');
+    }
+
+    /**
+     * JSONファイル＆引き継ぎコードバックアップ
+     */
+    function exportBackupJson() {
+      const dataStr = JSON.stringify({ masters, savedLineups, exportedAt: new Date().toISOString() }, null, 2);
+      const blob = new Blob([dataStr], { type: 'application/json' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `member_master_backup_${getTodayString()}.json`;
+      a.click();
+      URL.revokeObjectURL(url);
+      showToast('バックアップJSONファイルを書き出しました');
+    }
+
+    function importBackupJson(event) {
+      const file = event.target.files?.[0];
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = (e) => {
+        try {
+          const parsed = JSON.parse(e.target.result);
+          if (parsed.masters) {
+            masters = { ...getDefaultMasters(), ...parsed.masters };
+            saveMastersToStorage();
+          }
+          if (Array.isArray(parsed.savedLineups)) {
+            savedLineups = parsed.savedLineups;
+            saveLineupsListToStorage();
+          }
+          renderAll();
+          showToast('バックアップからマスタと保存データを復元しました！');
+        } catch (err) {
+          showToast('ファイルの読み込みに失敗しました', 'error');
+        }
+        event.target.value = '';
+      };
+      reader.readAsText(file);
+    }
+
+    function openTransferCodeModal() {
+      const compressed = LZString.compressToBase64(JSON.stringify({ masters, savedLineups }));
+      document.getElementById('transfer-code-textarea').value = compressed;
+      const modal = document.getElementById('transfer-code-modal');
+      modal.classList.remove('hidden');
+      modal.classList.add('flex');
+    }
+
+    function closeTransferCodeModal() {
+      const modal = document.getElementById('transfer-code-modal');
+      modal.classList.add('hidden');
+      modal.classList.remove('flex');
+    }
+
+    function copyTransferCode() {
+      const ta = document.getElementById('transfer-code-textarea');
+      ta.select();
+      document.execCommand('copy');
+      showToast('引き継ぎコードをコピーしました！');
+    }
+
+    function restoreFromTransferCode() {
+      const raw = document.getElementById('transfer-code-textarea').value.trim();
+      if (!raw) return;
+      try {
+        const jsonStr = LZString.decompressFromBase64(raw) || raw;
+        const parsed = JSON.parse(jsonStr);
+        if (parsed.masters) {
+          masters = { ...getDefaultMasters(), ...parsed.masters };
+          saveMastersToStorage();
+        }
+        if (Array.isArray(parsed.savedLineups)) {
+          savedLineups = parsed.savedLineups;
+          saveLineupsListToStorage();
+        }
+        closeTransferCodeModal();
+        renderAll();
+        showToast('引き継ぎコードからデータを復元しました！');
+      } catch (e) {
+        showToast('無効な引き継ぎコードです', 'error');
+      }
+    }
+
+    /**
+     * 自由入力された基本情報項目を自動的にマスタへ登録する
+     */
+    function autoRegisterNewMastersFromLineup() {
+      let addedItems = [];
+
+      const trName = (currentLineup.tournament || '').trim();
+      if (trName && !masters.tournaments.some(t => t.name === trName)) {
+        masters.tournaments.unshift({ id: 'tr_' + Date.now() + '_1', name: trName });
+        addedItems.push(`大会「${trName}」`);
+      }
+
+      const myTeamName = (currentLineup.myTeam || '').trim();
+      if (myTeamName && !masters.myTeams.some(t => t.name === myTeamName)) {
+        masters.myTeams.push({ id: 'mt_' + Date.now() + '_2', name: myTeamName, isDefault: masters.myTeams.length === 0 });
+        addedItems.push(`自チーム「${myTeamName}」`);
+      }
+
+      const oppName = (currentLineup.opponentTeam || '').trim();
+      if (oppName && !masters.opponentTeams.some(t => t.name === oppName)) {
+        masters.opponentTeams.unshift({ id: 'ot_' + Date.now() + '_3', name: oppName });
+        addedItems.push(`対戦相手「${oppName}」`);
+      }
+
+      const stName = (currentLineup.stadium || '').trim();
+      if (stName && !masters.stadiums.some(s => s.name === stName)) {
+        masters.stadiums.unshift({ id: 'st_' + Date.now() + '_4', name: stName });
+        addedItems.push(`球場「${stName}」`);
+      }
+
+      const mgName = (currentLineup.manager || '').trim();
+      if (mgName && !masters.staff.some(s => s.name === mgName)) {
+        masters.staff.push({ id: 's_' + Date.now() + '_5', name: mgName, role: '監督', isDefaultManager: false });
+        addedItems.push(`監督「${mgName}」`);
+      }
+
+      [currentLineup.coach1, currentLineup.coach2].forEach((cVal, i) => {
+        const cName = (cVal || '').trim();
+        if (cName && !masters.staff.some(s => s.name === cName)) {
+          masters.staff.push({ id: 's_' + Date.now() + '_c' + i, name: cName, role: 'コーチ', isDefaultManager: false });
+          addedItems.push(`コーチ「${cName}」`);
+        }
+      });
+
+      const scName = (currentLineup.scorer || '').trim();
+      if (scName && !masters.scorers.some(s => s.name === scName)) {
+        masters.scorers.push({ id: 'sc_' + Date.now() + '_6', name: scName, isDefault: false });
+        addedItems.push(`スコアラー「${scName}」`);
+      }
+
+      if (addedItems.length > 0) {
+        saveMastersToStorage();
+        populateFormOptions();
+        if (activeTab === 'master') renderMasterSubTab();
+        showToast(`新規入力をマスタに自動登録しました（${addedItems.join('、')}）`, 'info');
+      }
+    }
+
+    /**
+     * カスタム予測検索コンボボックス制御
+     */
+    const AC_CONFIG = {
+      tournament: {
+        inputId: 'form-tournament',
+        dropdownId: 'ac-tournament',
+        getItems: () => masters.tournaments.map(t => ({ label: t.name, value: t.name }))
+      },
+      myTeam: {
+        inputId: 'form-my-team',
+        dropdownId: 'ac-myTeam',
+        getItems: () => masters.myTeams.map(t => ({ label: t.name, value: t.name, badge: t.isDefault ? '既定' : '' }))
+      },
+      opponentTeam: {
+        inputId: 'form-opponent-team',
+        dropdownId: 'ac-opponentTeam',
+        getItems: () => masters.opponentTeams.map(t => ({ label: t.name, value: t.name }))
+      },
+      stadium: {
+        inputId: 'form-stadium',
+        dropdownId: 'ac-stadium',
+        getItems: () => masters.stadiums.map(s => ({ label: s.name, value: s.name }))
+      },
+      manager: {
+        inputId: 'form-manager',
+        dropdownId: 'ac-manager',
+        getItems: () => masters.staff.map(s => ({ label: s.name, value: s.name, badge: s.role }))
+      },
+      coach1: {
+        inputId: 'form-coach1',
+        dropdownId: 'ac-coach1',
+        getItems: () => masters.staff.map(s => ({ label: s.name, value: s.name, badge: s.role }))
+      },
+      coach2: {
+        inputId: 'form-coach2',
+        dropdownId: 'ac-coach2',
+        getItems: () => masters.staff.map(s => ({ label: s.name, value: s.name, badge: s.role }))
+      },
+      scorer: {
+        inputId: 'form-scorer',
+        dropdownId: 'ac-scorer',
+        getItems: () => masters.scorers.map(s => ({ label: s.name, value: s.name, badge: s.isDefault ? '既定' : '' }))
+      }
+    };
+
+    function closeAllAutocompletes() {
+      Object.values(AC_CONFIG).forEach(cfg => {
+        const el = document.getElementById(cfg.dropdownId);
+        if (el) el.classList.add('hidden');
+      });
+    }
+
+    function toggleAutocomplete(key) {
+      const cfg = AC_CONFIG[key];
+      const dropdown = document.getElementById(cfg.dropdownId);
+      const isHidden = dropdown.classList.contains('hidden');
+      closeAllAutocompletes();
+      if (isHidden) {
+        openAutocomplete(key, true);
+      }
+    }
+
+    function openAutocomplete(key, showAllOnButtonClick = false) {
+      const cfg = AC_CONFIG[key];
+      if (!cfg) return;
+      const input = document.getElementById(cfg.inputId);
+      const dropdown = document.getElementById(cfg.dropdownId);
+      const rawQuery = input.value.trim();
+      const query = showAllOnButtonClick ? '' : rawQuery.toLowerCase();
+
+      if (key === 'opponentTeam') {
+        const clearBtn = document.getElementById('btn-clear-opponent');
+        if (clearBtn) clearBtn.classList.toggle('hidden', rawQuery.length === 0);
+      }
+
+      Object.entries(AC_CONFIG).forEach(([k, c]) => {
+        if (k !== key) document.getElementById(c.dropdownId)?.classList.add('hidden');
+      });
+
+      const allItems = cfg.getItems();
+      const filtered = query
+        ? allItems.filter(item => item.label.toLowerCase().includes(query))
+        : allItems;
+
+      let html = '';
+      if (filtered.length > 0) {
+        html += filtered.map(item => `
+          <button type="button" onclick="selectAutocompleteItem('${key}', '${escapeHtmlAttr(item.value)}')"
+            class="w-full text-left px-3.5 py-2.5 text-sm hover:bg-navy-50 active:bg-navy-100 border-b border-slate-100 last:border-b-0 flex items-center justify-between gap-2 transition">
+            <span class="font-bold text-slate-800 truncate">${highlightMatch(item.label, rawQuery)}</span>
+            ${item.badge ? `<span class="text-[10px] font-bold px-2 py-0.5 rounded-md bg-slate-100 text-slate-600 shrink-0">${escapeHtml(item.badge)}</span>` : ''}
+          </button>
+        `).join('');
+      }
+
+      const exactMatch = allItems.some(item => item.value === rawQuery);
+      if (rawQuery && !exactMatch) {
+        html += `
+          <div onclick="closeAllAutocompletes()" class="px-3.5 py-2 bg-turf-50 text-turf-700 text-xs font-bold flex items-center gap-1.5 cursor-pointer">
+            <i class="fa-solid fa-plus-circle"></i>
+            <span>「${escapeHtml(rawQuery)}」として入力（保存時にマスタ登録）</span>
+          </div>
+        `;
+      } else if (filtered.length === 0) {
+        html += `<div class="px-3.5 py-3 text-xs text-slate-400 text-center">候補がありません。そのまま文字を入力できます。</div>`;
+      }
+
+      dropdown.innerHTML = html;
+      dropdown.classList.remove('hidden');
+    }
+
+    function selectAutocompleteItem(key, value) {
+      const cfg = AC_CONFIG[key];
+      const input = document.getElementById(cfg.inputId);
+      input.value = value;
+      closeAllAutocompletes();
+      updateFormState();
+    }
+
+    function clearInputField(inputId, key) {
+      const input = document.getElementById(inputId);
+      input.value = '';
+      input.focus();
+      updateFormState();
+      openAutocomplete(key, true);
+    }
+
+    function highlightMatch(text, query) {
+      if (!query) return escapeHtml(text);
+      const idx = text.toLowerCase().indexOf(query.toLowerCase());
+      if (idx === -1) return escapeHtml(text);
+      const before = escapeHtml(text.slice(0, idx));
+      const match = escapeHtml(text.slice(idx, idx + query.length));
+      const after = escapeHtml(text.slice(idx + query.length));
+      return `${before}<span class="text-clay-600 underline decoration-2">${match}</span>${after}`;
     }
 
     /**
@@ -879,6 +1696,9 @@
       renderBenchList();
       renderSavedLineups();
       renderMasterSubTab();
+      if (activeTab === 'preview') {
+        renderOfficialSheet();
+      }
     }
 
     function updateSavedBadges() {
@@ -888,27 +1708,33 @@
     }
 
     /**
-     * メインタブ切り替え
+     * メインタブ切り替え（4タブ対応）
      */
     function switchTab(tab) {
       activeTab = tab;
-      ['editor', 'saved', 'master'].forEach(t => {
+      if (tab === 'preview') {
+        if (!isViewingShared) {
+          updateFormState();
+          autoRegisterNewMastersFromLineup();
+        }
+        renderOfficialSheet();
+      }
+
+      ['editor', 'master', 'saved', 'preview'].forEach(t => {
         document.getElementById(`tab-${t}`).classList.toggle('hidden', t !== tab);
-        
-        // PCナビ
+
         const pcBtn = document.getElementById(`nav-pc-${t}`);
-        if (t === tab) {
-          pcBtn.className = 'px-4 py-1.5 rounded-lg text-sm font-bold transition flex items-center gap-2 bg-white text-navy-900 shadow-xs';
-        } else {
-          pcBtn.className = 'px-4 py-1.5 rounded-lg text-sm font-bold transition flex items-center gap-2 text-navy-200 hover:text-white';
+        if (pcBtn) {
+          pcBtn.className = t === tab
+            ? 'px-3.5 py-1.5 rounded-lg text-xs font-bold transition flex items-center gap-1.5 bg-white text-navy-900 shadow-xs'
+            : 'px-3.5 py-1.5 rounded-lg text-xs font-bold transition flex items-center gap-1.5 text-navy-200 hover:text-white';
         }
 
-        // モバイルナビ
         const mbBtn = document.getElementById(`nav-mb-${t}`);
-        if (t === tab) {
-          mbBtn.className = 'relative flex flex-col items-center justify-center py-1.5 rounded-xl text-navy-900 bg-navy-50 font-bold transition';
-        } else {
-          mbBtn.className = 'relative flex flex-col items-center justify-center py-1.5 rounded-xl text-slate-500 font-medium transition';
+        if (mbBtn) {
+          mbBtn.className = t === tab
+            ? 'relative flex flex-col items-center justify-center py-1.5 rounded-xl text-navy-900 bg-navy-50 font-bold transition'
+            : 'relative flex flex-col items-center justify-center py-1.5 rounded-xl text-slate-500 font-medium transition';
         }
       });
 
@@ -921,7 +1747,6 @@
      * 基本情報フォームの選択肢構築
      */
     function populateFormOptions() {
-      // カテゴリー一覧抽出
       const categories = [...new Set(masters.players.map(p => p.category).filter(Boolean))];
       const catSelect = document.getElementById('filter-category');
       const prevCat = currentLineup.categoryFilter || 'ALL';
@@ -929,59 +1754,28 @@
         categories.map(c => `<option value="${escapeHtml(c)}">${escapeHtml(c)}</option>`).join('');
       catSelect.value = categories.includes(prevCat) ? prevCat : 'ALL';
 
-      // datalist (大会・自チーム・相手チーム・球場)
-      document.getElementById('datalist-tournaments').innerHTML =
-        masters.tournaments.map(t => `<option value="${escapeHtml(t.name)}">`).join('');
-      document.getElementById('datalist-my-teams').innerHTML =
-        masters.myTeams.map(t => `<option value="${escapeHtml(t.name)}">`).join('');
-      document.getElementById('datalist-opponent-teams').innerHTML =
-        masters.opponentTeams.map(t => `<option value="${escapeHtml(t.name)}">`).join('');
-      document.getElementById('datalist-stadiums').innerHTML =
-        masters.stadiums.map(s => `<option value="${escapeHtml(s.name)}">`).join('');
-
-      // 監督・コーチ
-      const managers = masters.staff.filter(s => s.role === '監督');
-      const allStaff = masters.staff;
-      
-      const managerSel = document.getElementById('form-manager');
-      managerSel.innerHTML = '<option value="">-- 未選択 --</option>' +
-        (managers.length ? managers : allStaff).map(s => `<option value="${escapeHtml(s.name)}">${escapeHtml(s.name)}</option>`).join('');
-
-      const coachOptions = '<option value="">-- なし --</option>' +
-        allStaff.map(s => `<option value="${escapeHtml(s.name)}">${escapeHtml(s.name)} (${escapeHtml(s.role)})</option>`).join('');
-      document.getElementById('form-coach1').innerHTML = coachOptions;
-      document.getElementById('form-coach2').innerHTML = coachOptions;
-
-      // スコアラー
-      document.getElementById('form-scorer').innerHTML = '<option value="">-- 未選択 --</option>' +
-        masters.scorers.map(s => `<option value="${escapeHtml(s.name)}">${escapeHtml(s.name)}</option>`).join('');
-
-      // 主将選択（選手一覧、主将フラグ付きを上に）
-      const sortedPlayers = [...masters.players].sort((a, b) => (b.isCaptain ? 1 : 0) - (a.isCaptain ? 1 : 0) || Number(a.number) - Number(b.number));
+      const sortedPlayers = [...masters.players].sort((a, b) => (b.isCaptain ? 1 : 0) - (a.isCaptain ? 1 : 0) || (parseInt(a.number, 10) || 999) - (parseInt(b.number, 10) || 999));
       document.getElementById('form-captain').innerHTML = '<option value="">-- 主将なし --</option>' +
-        sortedPlayers.map(p => `<option value="${p.id}">#${escapeHtml(p.number)} ${escapeHtml(p.name)}${p.isCaptain ? ' ★主将マスタ' : ''}</option>`).join('');
+        sortedPlayers.map(p => `<option value="${p.id}">#${escapeHtml(p.number)} ${escapeHtml(p.name)}${p.isCaptain ? ' ★主将' : ''}</option>`).join('');
     }
 
-    /**
-     * 現在のメンバー表データをフォームへ反映
-     */
     function bindLineupToForm() {
       document.getElementById('form-date').value = currentLineup.date || getTodayString();
       document.getElementById('form-tournament').value = currentLineup.tournament || '';
       document.getElementById('form-my-team').value = currentLineup.myTeam || '';
       document.getElementById('form-opponent-team').value = currentLineup.opponentTeam || '';
       document.getElementById('form-stadium').value = currentLineup.stadium || '';
-      
-      // 選択肢に存在しない過去の値がある場合でも選択できるようケア
-      ensureSelectOption('form-manager', currentLineup.manager);
-      ensureSelectOption('form-coach1', currentLineup.coach1);
-      ensureSelectOption('form-coach2', currentLineup.coach2);
-      ensureSelectOption('form-scorer', currentLineup.scorer);
-      
+      document.getElementById('form-manager').value = currentLineup.manager || '';
+      document.getElementById('form-coach1').value = currentLineup.coach1 || '';
+      document.getElementById('form-coach2').value = currentLineup.coach2 || '';
+      document.getElementById('form-scorer').value = currentLineup.scorer || '';
       document.getElementById('form-captain').value = currentLineup.captainId || '';
+
+      const clearBtn = document.getElementById('btn-clear-opponent');
+      if (clearBtn) clearBtn.classList.toggle('hidden', !(currentLineup.opponentTeam || '').trim());
+
       updateBatFirstButtons(currentLineup.batFirst || '');
 
-      // 保存状態バッジ更新
       const badge = document.getElementById('editor-mode-badge');
       const savedText = document.getElementById('editor-last-saved');
       if (currentLineup.id) {
@@ -995,22 +1789,6 @@
       }
     }
 
-    function ensureSelectOption(selectId, val) {
-      const sel = document.getElementById(selectId);
-      if (!val) {
-        sel.value = '';
-        return;
-      }
-      const exists = Array.from(sel.options).some(o => o.value === val);
-      if (!exists) {
-        const opt = document.createElement('option');
-        opt.value = val;
-        opt.textContent = val;
-        sel.appendChild(opt);
-      }
-      sel.value = val;
-    }
-
     function updateFormState() {
       currentLineup.date = document.getElementById('form-date').value;
       currentLineup.tournament = document.getElementById('form-tournament').value;
@@ -1022,7 +1800,7 @@
       currentLineup.coach2 = document.getElementById('form-coach2').value;
       currentLineup.scorer = document.getElementById('form-scorer').value;
       currentLineup.captainId = document.getElementById('form-captain').value;
-      
+
       saveDraftToStorage();
       renderStartersList();
       renderBenchList();
@@ -1059,7 +1837,6 @@
       const container = document.getElementById('starters-list');
       let filledCount = 0;
 
-      // 重複チェック用カウント
       const playerCounts = {};
       const posCounts = {};
       currentLineup.starters.forEach(s => {
@@ -1072,14 +1849,12 @@
         }
       });
 
-      // ステータス表示更新
       const statusEl = document.getElementById('lineup-status-indicator');
       statusEl.textContent = `${filledCount} / 9 名設定済み`;
       statusEl.className = filledCount === 9
         ? 'text-xs font-bold px-2.5 py-1 rounded-lg bg-turf-100 text-turf-700'
         : 'text-xs font-bold px-2.5 py-1 rounded-lg bg-slate-100 text-slate-600';
 
-      // 重複警告表示
       const dupPlayers = Object.entries(playerCounts).filter(([_, c]) => c > 1).map(([id]) => getPlayerById(id)?.name).filter(Boolean);
       const dupPositions = Object.entries(posCounts).filter(([_, c]) => c > 1).map(([code]) => getPositionObj(code)?.name).filter(Boolean);
       const warnBox = document.getElementById('lineup-warning-box');
@@ -1093,30 +1868,25 @@
         warnBox.classList.add('hidden');
       }
 
-      // 9行描画
       container.innerHTML = currentLineup.starters.map((slot, idx) => {
-        const player = getPlayerById(slot.playerId);
+        const player = getPlayerById(slot.playerId) || slot._playerSnapshot || null;
         const pos = getPositionObj(slot.position);
-        const isCaptain = player && currentLineup.captainId === player.id;
+        const isCaptain = player && (currentLineup.captainId === player.id || slot._isCaptainSnapshot);
         const isDupPlayer = player && playerCounts[player.id] > 1;
         const isDupPos = pos && posCounts[pos.code] > 1;
 
         return `
           <div class="flex items-center gap-1.5 sm:gap-2">
-            <!-- 打順バッジ -->
             <div class="w-8 sm:w-9 h-12 rounded-xl bg-navy-900 text-white font-num font-black text-base flex items-center justify-center shrink-0 shadow-xs">
               ${idx + 1}
             </div>
 
-            <!-- メインタップ領域（選手＆守備選択モーダルを開く） -->
             <button type="button" onclick="openSlotPicker(${idx})" class="flex-1 min-w-0 h-12 px-3 rounded-xl border ${player ? 'bg-white border-slate-300 hover:border-navy-700' : 'bg-slate-50 border-dashed border-slate-300 hover:bg-navy-50/40'} transition flex items-center justify-between gap-2 text-left active:scale-[0.99]">
               <div class="flex items-center gap-2.5 min-w-0">
-                <!-- 守備位置バッジ -->
                 <span class="w-9 h-8 rounded-lg ${pos ? (isDupPos ? 'bg-amber-100 text-amber-800 border border-amber-400' : 'bg-turf-100 text-turf-700 border border-turf-200') : 'bg-slate-200/70 text-slate-400'} font-bold text-xs flex flex-col items-center justify-center shrink-0 leading-none">
                   ${pos ? `<span class="text-[10px] font-num">${pos.code}</span><span>${pos.name}</span>` : '<span>守備</span>'}
                 </span>
 
-                <!-- 選手名＆背番号 -->
                 ${player ? `
                   <div class="flex items-center gap-2 min-w-0">
                     <span class="font-num font-extrabold text-sm text-navy-800 bg-navy-50 px-2 py-0.5 rounded-md shrink-0">#${escapeHtml(player.number)}</span>
@@ -1131,12 +1901,11 @@
               <i class="fa-solid fa-chevron-right text-slate-400 text-xs shrink-0"></i>
             </button>
 
-            <!-- 打順上下移動ボタン -->
             <div class="flex flex-col gap-1 shrink-0">
-              <button type="button" onclick="moveStarter(${idx}, -1)" ${idx === 0 ? 'disabled' : ''} class="w-7 h-5.5 rounded-md bg-slate-100 hover:bg-slate-200 disabled:opacity-30 text-slate-600 text-[10px] flex items-center justify-center transition" title="打順を上げる">
+              <button type="button" onclick="moveStarter(${idx}, -1)" ${idx === 0 ? 'disabled' : ''} class="w-7 h-5.5 rounded-md bg-slate-100 hover:bg-slate-200 disabled:opacity-30 text-slate-600 text-[10px] flex items-center justify-center transition">
                 <i class="fa-solid fa-caret-up"></i>
               </button>
-              <button type="button" onclick="moveStarter(${idx}, 1)" ${idx === 8 ? 'disabled' : ''} class="w-7 h-5.5 rounded-md bg-slate-100 hover:bg-slate-200 disabled:opacity-30 text-slate-600 text-[10px] flex items-center justify-center transition" title="打順を下げる">
+              <button type="button" onclick="moveStarter(${idx}, 1)" ${idx === 8 ? 'disabled' : ''} class="w-7 h-5.5 rounded-md bg-slate-100 hover:bg-slate-200 disabled:opacity-30 text-slate-600 text-[10px] flex items-center justify-center transition">
                 <i class="fa-solid fa-caret-down"></i>
               </button>
             </div>
@@ -1180,9 +1949,8 @@
       if (editingSlotIndex === null) return;
       const currentSlot = currentLineup.starters[editingSlotIndex];
 
-      // 他打順での使用状況マップ
-      const usedPositions = {}; // code -> orderIndex
-      const usedPlayers = {};   // playerId -> orderIndex
+      const usedPositions = {};
+      const usedPlayers = {};
       currentLineup.starters.forEach((s, idx) => {
         if (idx !== editingSlotIndex) {
           if (s.position) usedPositions[s.position] = idx;
@@ -1190,7 +1958,6 @@
         }
       });
 
-      // 1. 守備位置グリッド
       const posGrid = document.getElementById('picker-positions-grid');
       posGrid.innerHTML = POSITIONS.map(p => {
         const isSelected = currentSlot.position === p.code;
@@ -1209,10 +1976,8 @@
         `;
       }).join('');
 
-      // 2. 選手リスト（カテゴリー絞り込み適用）
       const catFilter = currentLineup.categoryFilter || 'ALL';
       let filteredPlayers = masters.players.filter(p => catFilter === 'ALL' || p.category === catFilter);
-      // 背番号順ソート
       filteredPlayers.sort((a, b) => (parseInt(a.number, 10) || 999) - (parseInt(b.number, 10) || 999));
 
       const playersList = document.getElementById('picker-players-list');
@@ -1255,7 +2020,6 @@
       if (editingSlotIndex === null) return;
       const currentSlot = currentLineup.starters[editingSlotIndex];
 
-      // 既に他の打順で使われていれば自動入れ替え
       const otherIdx = currentLineup.starters.findIndex((s, i) => i !== editingSlotIndex && s.position === posCode);
       if (otherIdx !== -1) {
         currentLineup.starters[otherIdx].position = currentSlot.position || '';
@@ -1265,8 +2029,7 @@
       currentSlot.position = posCode;
       saveDraftToStorage();
       renderPickerContent();
-      
-      // 選手も守備位置も両方選択済みになったら自動でモーダルを閉じる（快適操作）
+
       if (currentSlot.playerId && currentSlot.position) {
         setTimeout(() => closeSlotPicker(), 180);
       }
@@ -1276,21 +2039,18 @@
       if (editingSlotIndex === null) return;
       const currentSlot = currentLineup.starters[editingSlotIndex];
 
-      // 既に他の打順に入っていれば自動入れ替え
       const otherIdx = currentLineup.starters.findIndex((s, i) => i !== editingSlotIndex && s.playerId === playerId);
       if (otherIdx !== -1) {
         currentLineup.starters[otherIdx].playerId = currentSlot.playerId || '';
         showToast(`${otherIdx + 1}番打者と選手を入れ替えました`);
       }
 
-      // 控えリストに含まれていたら削除
       currentLineup.bench = currentLineup.bench.filter(id => id !== playerId);
 
       currentSlot.playerId = playerId;
       saveDraftToStorage();
       renderPickerContent();
 
-      // 選手も守備位置も両方選択済みになったら自動でモーダルを閉じる
       if (currentSlot.playerId && currentSlot.position) {
         setTimeout(() => closeSlotPicker(), 180);
       }
@@ -1310,8 +2070,7 @@
       const container = document.getElementById('bench-list');
       const emptyEl = document.getElementById('bench-empty');
 
-      // 無効な選手IDを除外
-      currentLineup.bench = currentLineup.bench.filter(id => getPlayerById(id));
+      currentLineup.bench = currentLineup.bench.filter((id, i) => getPlayerById(id) || (currentLineup._benchSnapshots && currentLineup._benchSnapshots[i]));
 
       if (currentLineup.bench.length === 0) {
         container.innerHTML = '';
@@ -1321,8 +2080,8 @@
 
       emptyEl.classList.add('hidden');
       container.innerHTML = currentLineup.bench.map((pid, idx) => {
-        const p = getPlayerById(pid);
-        const isCap = currentLineup.captainId === p.id;
+        const p = getPlayerById(pid) || (currentLineup._benchSnapshots && currentLineup._benchSnapshots[idx]);
+        const isCap = p && (currentLineup.captainId === p.id || p._isCaptainSnapshot);
         return `
           <div class="flex items-center justify-between bg-slate-50 border border-slate-200 rounded-xl px-3 py-2">
             <div class="flex items-center gap-2 min-w-0">
@@ -1407,7 +2166,7 @@
         currentLineup.bench.push(pid);
         saveDraftToStorage();
         renderBenchList();
-        openBenchAddModal(); // リスト更新
+        openBenchAddModal();
       }
     }
 
@@ -1432,8 +2191,9 @@
      */
     function saveCurrentLineup(asNewCopy = false) {
       updateFormState();
+      autoRegisterNewMastersFromLineup();
+
       const nowStr = new Date().toLocaleString('ja-JP', { month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit' });
-      
       const copyData = JSON.parse(JSON.stringify(currentLineup));
       copyData.updatedAt = nowStr;
 
@@ -1454,7 +2214,6 @@
       }
 
       isViewingShared = false;
-      document.getElementById('shared-banner').classList.add('hidden');
       saveLineupsListToStorage();
       saveDraftToStorage();
       bindLineupToForm();
@@ -1474,7 +2233,6 @@
     function createNewFromScratch() {
       currentLineup = createEmptyLineup();
       isViewingShared = false;
-      document.getElementById('shared-banner').classList.add('hidden');
       saveDraftToStorage();
       switchTab('editor');
       renderAll();
@@ -1537,7 +2295,6 @@
       if (!target) return;
       currentLineup = JSON.parse(JSON.stringify(target));
       isViewingShared = false;
-      document.getElementById('shared-banner').classList.add('hidden');
       saveDraftToStorage();
       switchTab('editor');
       renderAll();
@@ -1548,12 +2305,11 @@
       const target = savedLineups.find(l => l.id === id);
       if (!target) return;
       const cloned = JSON.parse(JSON.stringify(target));
-      cloned.id = null; // 新規扱い
+      cloned.id = null;
       cloned.updatedAt = null;
-      cloned.date = getTodayString(); // 日付は本日にリフレッシュ
+      cloned.date = getTodayString();
       currentLineup = cloned;
       isViewingShared = false;
-      document.getElementById('shared-banner').classList.add('hidden');
       saveDraftToStorage();
       switchTab('editor');
       renderAll();
@@ -1564,8 +2320,9 @@
       const target = savedLineups.find(l => l.id === id);
       if (!target) return;
       currentLineup = JSON.parse(JSON.stringify(target));
+      isViewingShared = false;
       renderAll();
-      openPreviewModal();
+      switchTab('preview');
     }
 
     function confirmDeleteSavedLineup(id) {
@@ -1586,80 +2343,120 @@
     }
 
     /**
-     * 公式メンバー表プレビュー描画 & PDF・印刷出力
+     * 公式メンバー表プレビュー描画＆共有閲覧モード
      */
-    function openPreviewModal() {
-      updateFormState();
-      renderOfficialSheet();
-      const modal = document.getElementById('preview-modal');
-      modal.classList.remove('hidden');
-      document.body.style.overflow = 'hidden';
+    function enterSharedViewMode() {
+      document.getElementById('app-header').classList.add('hidden');
+      document.getElementById('mobile-bottom-nav').classList.add('hidden');
+      document.getElementById('preview-normal-toolbar').classList.add('hidden');
+      document.getElementById('preview-shared-topbar').classList.remove('hidden');
+      document.getElementById('preview-shared-bottombar').classList.remove('hidden');
+      switchTab('preview');
     }
 
-    function closePreviewModal() {
-      const modal = document.getElementById('preview-modal');
-      modal.classList.add('hidden');
-      document.body.style.overflow = '';
+    function exitSharedViewToEditor() {
+      history.replaceState(null, '', window.location.pathname + window.location.search);
+      isViewingShared = false;
+      document.getElementById('app-header').classList.remove('hidden');
+      document.getElementById('mobile-bottom-nav').classList.remove('hidden');
+      document.getElementById('preview-normal-toolbar').classList.remove('hidden');
+      document.getElementById('preview-shared-topbar').classList.add('hidden');
+      document.getElementById('preview-shared-bottombar').classList.add('hidden');
+      switchTab('editor');
+      renderAll();
     }
 
     function renderOfficialSheet() {
       const sheet = document.getElementById('official-lineup-sheet');
       const d = currentLineup;
 
-      // 日付フォーマット (YYYY年MM月DD日)
       let formattedDate = '　　年　月　日';
       if (d.date) {
         const parts = d.date.split('-');
         if (parts.length === 3) {
-          formattedDate = `${parts[0]}年 ${Number(parts[1])}月 ${Number(parts[2])}日`;
+          formattedDate = `${parts[0]}年${Number(parts[1])}月${Number(parts[2])}日`;
         }
       }
 
-      // スターティングメンバー9行生成
+      // スターティングメンバー9行生成（縦長公式フォーマット）
       const starterRowsHtml = d.starters.map((slot, idx) => {
-        // 共有受信時は埋め込みスナップショットも参照可能にする
-        const p = getPlayerById(slot.playerId) || (slot._playerSnapshot || null);
+        const p = getPlayerById(slot.playerId) || slot._playerSnapshot || null;
         const pos = getPositionObj(slot.position);
         const isCap = p && (d.captainId === p.id || slot._isCaptainSnapshot);
 
         return `
-          <tr class="h-10">
-            <td class="text-center font-num font-black text-base bg-slate-50/60">${idx + 1}</td>
-            <td class="text-center font-bold text-sm">
-              ${pos ? `<span class="font-num mr-0.5">${pos.code}</span>(${pos.name})` : ''}
+          <tr class="h-12 sm:h-13">
+            <td class="text-center font-num font-black text-base sm:text-lg bg-slate-50/70">${idx + 1}</td>
+            <td class="text-center font-bold text-sm sm:text-base">
+              ${pos ? `<span class="font-num">${pos.code}</span><span class="text-xs sm:text-sm ml-0.5">(${pos.name})</span>` : ''}
             </td>
-            <td class="text-center font-num font-extrabold text-base">
+            <td class="text-center font-num font-black text-base sm:text-lg">
               ${p ? escapeHtml(p.number) : ''}
             </td>
-            <td class="px-3 font-bold text-base tracking-wide">
-              <div class="flex items-center justify-between">
-                <span>${p ? escapeHtml(p.name) : ''}</span>
-                ${isCap ? '<span class="captain-circle">主</span>' : ''}
+            <td class="px-3 sm:px-4 font-bold text-base sm:text-lg tracking-wider">
+              <div class="flex items-center justify-between gap-2">
+                <span class="truncate">${p ? escapeHtml(p.name) : ''}</span>
+                ${isCap ? '<span class="captain-circle shrink-0">主</span>' : ''}
               </div>
             </td>
           </tr>
         `;
       }).join('');
 
-      // 控え選手（最低11枠確保して用紙のバランスを整える）
-      const benchList = d.bench.map((pid, i) => {
-        return getPlayerById(pid) || (d._benchSnapshots && d._benchSnapshots[i]) || null;
-      }).filter(Boolean);
+      // 控え選手一覧（スナップショット・マスタ双方から全件取得し縦長に漏れなく描画）
+      const benchList = [];
+      const seenBenchKeys = new Set();
+      (d.bench || []).forEach((pid, i) => {
+        const p = getPlayerById(pid) || (d._benchSnapshots && d._benchSnapshots[i]) || null;
+        if (p) {
+          const key = `${p.id || ''}_${p.number}_${p.name}`;
+          if (!seenBenchKeys.has(key)) {
+            seenBenchKeys.add(key);
+            benchList.push(p);
+          }
+        }
+      });
+      if (Array.isArray(d._benchSnapshots)) {
+        d._benchSnapshots.forEach(snap => {
+          if (snap) {
+            const key = `${snap.id || ''}_${snap.number}_${snap.name}`;
+            if (!seenBenchKeys.has(key)) {
+              seenBenchKeys.add(key);
+              benchList.push(snap);
+            }
+          }
+        });
+      }
 
-      const minBenchRows = Math.max(11, benchList.length);
+      // 控え選手を2列グリッドの行ペアに変換（最低5行＝10枠、10名超なら人数分自動拡張）
+      const totalBenchSlots = Math.max(10, Math.ceil(benchList.length / 2) * 2);
+      const benchRowCount = totalBenchSlots / 2;
       let benchRowsHtml = '';
-      for (let i = 0; i < minBenchRows; i++) {
-        const bp = benchList[i];
-        const isCap = bp && (d.captainId === bp.id || bp._isCaptainSnapshot);
+
+      for (let r = 0; r < benchRowCount; r++) {
+        const leftP = benchList[r] || null;
+        const rightP = benchList[r + benchRowCount] || null;
+        const leftCap = leftP && (d.captainId === leftP.id || leftP._isCaptainSnapshot);
+        const rightCap = rightP && (d.captainId === rightP.id || rightP._isCaptainSnapshot);
+
         benchRowsHtml += `
-          <tr class="h-[31px]">
-            <td class="text-center font-num font-bold text-xs w-12">
-              ${bp ? escapeHtml(bp.number) : ''}
+          <tr class="h-9 sm:h-10">
+            <td class="text-center font-num font-extrabold text-xs sm:text-sm w-11 bg-slate-50/40">
+              ${leftP ? escapeHtml(leftP.number) : ''}
             </td>
-            <td class="px-2.5 font-bold text-xs">
-              <div class="flex items-center justify-between">
-                <span>${bp ? escapeHtml(bp.name) : ''}</span>
-                ${isCap ? '<span class="captain-circle" style="width:18px;height:18px;font-size:0.65rem;">主</span>' : ''}
+            <td class="px-2.5 font-bold text-xs sm:text-sm">
+              <div class="flex items-center justify-between gap-1">
+                <span class="truncate">${leftP ? escapeHtml(leftP.name) : ''}</span>
+                ${leftCap ? '<span class="captain-circle shrink-0" style="width:18px;height:18px;font-size:0.65rem;">主</span>' : ''}
+              </div>
+            </td>
+            <td class="text-center font-num font-extrabold text-xs sm:text-sm w-11 bg-slate-50/40">
+              ${rightP ? escapeHtml(rightP.number) : ''}
+            </td>
+            <td class="px-2.5 font-bold text-xs sm:text-sm">
+              <div class="flex items-center justify-between gap-1">
+                <span class="truncate">${rightP ? escapeHtml(rightP.name) : ''}</span>
+                ${rightCap ? '<span class="captain-circle shrink-0" style="width:18px;height:18px;font-size:0.65rem;">主</span>' : ''}
               </div>
             </td>
           </tr>
@@ -1667,105 +2464,93 @@
       }
 
       sheet.innerHTML = `
-        <!-- 上部タイトル＆大会情報 -->
-        <div class="border-b-2 border-slate-900 pb-3 mb-3">
-          <div class="flex items-end justify-between gap-4 mb-2">
-            <div class="flex-1">
-              <div class="text-[11px] font-bold text-slate-500">大会名</div>
-              <div class="text-base font-black border-b border-slate-400 pb-0.5 min-h-[24px]">
-                ${escapeHtml(d.tournament || '')}
-              </div>
-            </div>
-            <div class="text-center px-3">
-              <h2 class="text-xl font-black tracking-[0.25em] text-slate-900">メンバー表</h2>
-            </div>
-            <div class="text-right">
-              <div class="text-xs font-bold text-slate-700">${formattedDate}</div>
-              <div class="text-xs font-bold text-slate-700 mt-0.5">球場: <span class="underline">${escapeHtml(d.stadium || '　　　　　')}</span></div>
-            </div>
+        <!-- 上部タイトル＆大会・試合情報（縦長公式フォーマット） -->
+        <div class="pb-3 mb-2.5 border-b-2 border-slate-900">
+          <div class="flex items-center justify-between text-xs sm:text-sm font-bold text-slate-800 mb-1.5">
+            <span>${formattedDate}</span>
+            <span>球場：${escapeHtml(d.stadium || '　　　　　')}</span>
           </div>
 
-          <!-- チーム名・対戦相手 -->
-          <div class="grid grid-cols-12 gap-3 items-center mt-2 pt-1">
-            <div class="col-span-7 flex items-center gap-2 bg-slate-50 border border-slate-800 px-3 py-2">
+          <div class="text-center py-1 mb-2 border-y border-slate-300 bg-slate-50/70">
+            <div class="text-xs sm:text-sm font-bold text-slate-700 truncate px-2">
+              ${escapeHtml(d.tournament || '大会名未設定')}
+            </div>
+            <h2 class="text-xl sm:text-2xl font-black tracking-[0.35em] text-slate-900 mt-0.5 pl-[0.35em]">
+              メンバー表
+            </h2>
+          </div>
+
+          <!-- チーム名・先攻後攻・対戦相手 -->
+          <div class="border-2 border-slate-900 bg-white">
+            <div class="flex items-center justify-between px-3 py-2 border-b border-slate-400 bg-slate-50">
               <span class="text-xs font-bold text-slate-600 shrink-0">チーム名</span>
-              <span class="text-lg font-black tracking-wider text-slate-900 flex-1 text-center">
+              <span class="text-lg sm:text-xl font-black tracking-wider text-slate-900 text-center flex-1 px-2">
                 ${escapeHtml(d.myTeam || '')}
               </span>
-              ${d.batFirst ? `<span class="border border-slate-900 px-2 py-0.5 text-xs font-black">${escapeHtml(d.batFirst)}</span>` : ''}
+              ${d.batFirst ? `<span class="border-2 border-slate-900 px-2 py-0.5 text-xs font-black shrink-0">${escapeHtml(d.batFirst)}</span>` : '<span class="w-6"></span>'}
             </div>
-            <div class="col-span-5 flex items-center gap-2 border-b border-slate-800 px-2 py-2">
+            <div class="flex items-center justify-between px-3 py-1.5">
               <span class="text-xs font-bold text-slate-600 shrink-0">対戦相手</span>
-              <span class="text-sm font-bold text-slate-800 flex-1 text-center">
+              <span class="text-sm sm:text-base font-bold text-slate-800 text-center flex-1 px-2">
                 ${escapeHtml(d.opponentTeam || '')}
               </span>
+              <span class="w-6"></span>
             </div>
           </div>
         </div>
 
-        <!-- メイングリッド：左にスタメン1〜9番、右に控え選手＆ベンチスタッフ -->
-        <div class="grid grid-cols-12 gap-3">
-          
-          <!-- 左側：スターティングメンバー (7カラム) -->
-          <div class="col-span-7">
-            <table class="lineup-table">
-              <thead>
-                <tr class="h-8">
-                  <th class="w-11">打順</th>
-                  <th class="w-16">位置</th>
-                  <th class="w-14">背番号</th>
-                  <th>選　手　名</th>
-                </tr>
-              </thead>
-              <tbody>
-                ${starterRowsHtml}
-              </tbody>
-            </table>
-          </div>
-
-          <!-- 右側：控え選手＆指導者欄 (5カラム) -->
-          <div class="col-span-5 flex flex-col justify-between gap-3">
-            <!-- 控え選手テーブル -->
-            <table class="lineup-table">
-              <thead>
-                <tr class="h-8">
-                  <th class="w-12">背番号</th>
-                  <th>控　え　選　手</th>
-                </tr>
-              </thead>
-              <tbody>
-                ${benchRowsHtml}
-              </tbody>
-            </table>
-
-            <!-- 監督・コーチ・スコアラー欄 -->
-            <table class="lineup-table">
-              <tbody>
-                <tr class="h-8">
-                  <th class="w-20 text-xs">監　督</th>
-                  <td class="px-2.5 font-bold text-xs">${escapeHtml(d.manager || '')}</td>
-                </tr>
-                <tr class="h-8">
-                  <th class="w-20 text-xs">コーチ</th>
-                  <td class="px-2.5 font-bold text-xs">${escapeHtml(d.coach1 || '')}</td>
-                </tr>
-                <tr class="h-8">
-                  <th class="w-20 text-xs">コーチ</th>
-                  <td class="px-2.5 font-bold text-xs">${escapeHtml(d.coach2 || '')}</td>
-                </tr>
-                <tr class="h-8">
-                  <th class="w-20 text-xs">スコアラー</th>
-                  <td class="px-2.5 font-bold text-xs">${escapeHtml(d.scorer || '')}</td>
-                </tr>
-              </tbody>
-            </table>
-          </div>
+        <!-- 中段：スターティングメンバー（1番〜9番 縦長メインテーブル） -->
+        <div class="mb-3">
+          <table class="lineup-table">
+            <thead>
+              <tr class="h-9">
+                <th class="w-12 sm:w-14">打順</th>
+                <th class="w-16 sm:w-20">位置</th>
+                <th class="w-14 sm:w-16">背番号</th>
+                <th>選　手　氏　名</th>
+              </tr>
+            </thead>
+            <tbody>
+              ${starterRowsHtml}
+            </tbody>
+          </table>
         </div>
 
-        <!-- フッター注記 -->
-        <div class="mt-2.5 flex items-center justify-between text-[10px] text-slate-500">
-          <span>※主将の氏名横に <span class="text-red-600 font-bold">◯主</span> を記載</span>
-          <span>少年野球 メンバー表メーカー</span>
+        <!-- 下段1：控え選手一覧（2列構成で全員表示） -->
+        <div class="mb-3">
+          <table class="lineup-table">
+            <thead>
+              <tr class="h-8">
+                <th class="w-11">背番</th>
+                <th>控　え　選　手</th>
+                <th class="w-11">背番</th>
+                <th>控　え　選　手</th>
+              </tr>
+            </thead>
+            <tbody>
+              ${benchRowsHtml}
+            </tbody>
+          </table>
+        </div>
+
+        <!-- 下段2：監督・コーチ・スコアラー -->
+        <div>
+          <table class="lineup-table">
+            <tbody>
+              <tr class="h-9">
+                <th class="w-20 sm:w-24 text-xs sm:text-sm">監　督</th>
+                <td class="px-2.5 font-bold text-xs sm:text-sm">${escapeHtml(d.manager || '')}</td>
+                <th class="w-20 sm:w-24 text-xs sm:text-sm">スコアラー</th>
+                <td class="px-2.5 font-bold text-xs sm:text-sm">${escapeHtml(d.scorer || '')}</td>
+              </tr>
+              <tr class="h-9">
+                <th class="w-20 sm:w-24 text-xs sm:text-sm">コーチ①</th>
+                <td class="px-2.5 font-bold text-xs sm:text-sm">${escapeHtml(d.coach1 || '')}</td>
+                <th class="w-20 sm:w-24 text-xs sm:text-sm">コーチ②</th>
+                <td class="px-2.5 font-bold text-xs sm:text-sm">${escapeHtml(d.coach2 || '')}</td>
+              </tr>
+            </tbody>
+          </table>
         </div>
       `;
     }
@@ -1775,9 +2560,11 @@
      */
     function downloadPdf() {
       const btn = document.getElementById('btn-download-pdf');
-      const originalHtml = btn.innerHTML;
-      btn.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i>生成中...';
-      btn.disabled = true;
+      const originalHtml = btn ? btn.innerHTML : '';
+      if (btn) {
+        btn.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i>生成中...';
+        btn.disabled = true;
+      }
 
       const element = document.getElementById('official-lineup-sheet');
       const dateStr = currentLineup.date || getTodayString();
@@ -1785,7 +2572,7 @@
       const filename = `メンバー表_${dateStr}_${teamStr}.pdf`;
 
       const opt = {
-        margin: [10, 10, 10, 10],
+        margin: [8, 12, 8, 12],
         filename: filename,
         image: { type: 'jpeg', quality: 0.98 },
         html2canvas: { scale: 2, useCORS: true, logging: false },
@@ -1798,63 +2585,111 @@
         })
         .catch(err => {
           console.error(err);
-          showToast('PDF生成に失敗しました。「A4印刷」からPDF保存をお試しください', 'error');
+          showToast('PDF生成に失敗しました。「A4印刷」からお試しください', 'error');
         })
         .finally(() => {
-          btn.innerHTML = originalHtml;
-          btn.disabled = false;
+          if (btn) {
+            btn.innerHTML = originalHtml;
+            btn.disabled = false;
+          }
         });
     }
 
     /**
-     * URLハッシュによる共有機能（受信側端末にマスタが無くても表示できるようスナップショットを同梱）
+     * 共有URL発行（LZString超圧縮 ＋ is.gd 短縮URL API連携＋フォールバック）
      */
-    function shareCurrentLineup() {
+    async function shareCurrentLineup() {
       updateFormState();
-      
-      // 共有先で選手名・背番号が確実に表示されるよう軽量スナップショットを付与
-      const payload = {
-        v: 1,
-        dt: currentLineup.date,
-        tr: currentLineup.tournament,
-        mt: currentLineup.myTeam,
-        ot: currentLineup.opponentTeam,
-        st: currentLineup.stadium,
-        bf: currentLineup.batFirst,
-        mg: currentLineup.manager,
-        c1: currentLineup.coach1,
-        c2: currentLineup.coach2,
-        sc: currentLineup.scorer,
-        cp: currentLineup.captainId,
-        s: currentLineup.starters.map(slot => {
-          const p = getPlayerById(slot.playerId);
-          return {
-            i: slot.playerId,
-            p: slot.position,
-            n: p ? p.name : '',
-            b: p ? p.number : '',
-            c: p && currentLineup.captainId === p.id ? 1 : 0
-          };
-        }),
-        bn: currentLineup.bench.map(pid => {
-          const p = getPlayerById(pid);
-          return p ? { i: p.id, n: p.name, b: p.number, c: currentLineup.captainId === p.id ? 1 : 0 } : null;
-        }).filter(Boolean)
-      };
+      autoRegisterNewMastersFromLineup();
+
+      const startersCompact = currentLineup.starters.map(slot => {
+        const p = getPlayerById(slot.playerId) || slot._playerSnapshot || null;
+        if (!p && !slot.position) return null;
+        const isCap = p && (currentLineup.captainId === p.id || slot._isCaptainSnapshot) ? 1 : 0;
+        return [
+          slot.position || '',
+          p ? p.number : '',
+          p ? p.name : '',
+          isCap
+        ];
+      });
+
+      const benchCompact = (currentLineup.bench || []).map((pid, idx) => {
+        const p = getPlayerById(pid) || (currentLineup._benchSnapshots && currentLineup._benchSnapshots[idx]) || null;
+        if (!p) return null;
+        const isCap = (currentLineup.captainId === p.id || p._isCaptainSnapshot) ? 1 : 0;
+        return [p.number || '', p.name || '', isCap];
+      }).filter(Boolean);
+
+      const compactPayload = [
+        currentLineup.date || '',
+        currentLineup.tournament || '',
+        currentLineup.myTeam || '',
+        currentLineup.opponentTeam || '',
+        currentLineup.stadium || '',
+        currentLineup.batFirst || '',
+        currentLineup.manager || '',
+        currentLineup.coach1 || '',
+        currentLineup.coach2 || '',
+        currentLineup.scorer || '',
+        startersCompact,
+        benchCompact
+      ];
 
       try {
-        const jsonStr = JSON.stringify(payload);
-        const encoded = btoa(encodeURIComponent(jsonStr));
-        const baseUrl = window.location.href.split('#')[0];
-        const shareUrl = `${baseUrl}#share=${encoded}`;
+        const jsonStr = JSON.stringify(compactPayload);
+        const compressed = typeof LZString !== 'undefined'
+          ? LZString.compressToEncodedURIComponent(jsonStr)
+          : btoa(encodeURIComponent(jsonStr));
 
-        document.getElementById('share-url-input').value = shareUrl;
+        const baseUrl = window.location.href.split('#')[0];
+        const longShareUrl = `${baseUrl}#s=${compressed}`;
+
         const modal = document.getElementById('share-modal');
+        const inputEl = document.getElementById('share-url-input');
+        const statusBadge = document.getElementById('share-status-badge');
+
+        inputEl.value = longShareUrl;
+        statusBadge.className = 'mb-2.5 flex items-center gap-2 text-xs font-bold text-navy-800 bg-navy-50 px-3 py-1.5 rounded-lg border border-navy-200';
+        statusBadge.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i><span>短縮URLサービスへ変換中...</span>';
+
         modal.classList.remove('hidden');
         modal.classList.add('flex');
+
+        const shortUrl = await shortenUrlViaApi(longShareUrl);
+        if (shortUrl) {
+          inputEl.value = shortUrl;
+          statusBadge.className = 'mb-2.5 flex items-center gap-2 text-xs font-bold text-turf-700 bg-turf-50 px-3 py-1.5 rounded-lg border border-turf-200';
+          statusBadge.innerHTML = '<i class="fa-solid fa-circle-check"></i><span>短縮URLの発行が完了しました！</span>';
+        } else {
+          inputEl.value = longShareUrl;
+          statusBadge.className = 'mb-2.5 flex items-center gap-2 text-xs font-bold text-turf-700 bg-turf-50 px-3 py-1.5 rounded-lg border border-turf-200';
+          statusBadge.innerHTML = '<i class="fa-solid fa-bolt"></i><span>高圧縮共有URLを発行しました（そのままコピーして共有できます）</span>';
+        }
       } catch (e) {
         console.error(e);
         showToast('共有URLの生成に失敗しました', 'error');
+      }
+    }
+
+    async function shortenUrlViaApi(targetUrl) {
+      if (!targetUrl.startsWith('http://') && !targetUrl.startsWith('https://')) {
+        return null;
+      }
+      try {
+        const controller = new AbortController();
+        const timeoutId = setTimeout(() => controller.abort(), 4000);
+        const apiEndpoint = `https://is.gd/create.php?format=simple&url=${encodeURIComponent(targetUrl)}`;
+        const res = await fetch(apiEndpoint, { signal: controller.signal });
+        clearTimeout(timeoutId);
+        if (!res.ok) return null;
+        const text = (await res.text()).trim();
+        if (text.startsWith('https://') || text.startsWith('http://')) {
+          return text;
+        }
+        return null;
+      } catch (e) {
+        return null;
       }
     }
 
@@ -1876,64 +2711,136 @@
       }
     }
 
+    /**
+     * 共有ハッシュ解析（v2超圧縮 & v1後方互換）
+     */
     function parseShareHash() {
       const hash = window.location.hash;
-      if (!hash || !hash.startsWith('#share=')) return null;
-      try {
-        const encoded = hash.slice(7);
-        const jsonStr = decodeURIComponent(atob(encoded));
-        const p = JSON.parse(jsonStr);
+      if (!hash) return null;
 
-        return {
-          id: null,
-          updatedAt: null,
-          date: p.dt || getTodayString(),
-          categoryFilter: 'ALL',
-          tournament: p.tr || '',
-          myTeam: p.mt || '',
-          opponentTeam: p.ot || '',
-          stadium: p.st || '',
-          batFirst: p.bf || '',
-          manager: p.mg || '',
-          coach1: p.c1 || '',
-          coach2: p.c2 || '',
-          scorer: p.sc || '',
-          captainId: p.cp || '',
-          starters: (p.s || []).map(item => ({
-            playerId: item.i || '',
-            position: item.p || '',
-            _playerSnapshot: item.n ? { id: item.i, name: item.n, number: item.b } : null,
-            _isCaptainSnapshot: item.c === 1
-          })),
-          bench: (p.bn || []).map(item => item.i),
-          _benchSnapshots: (p.bn || []).map(item => ({
-            id: item.i,
-            name: item.n,
-            number: item.b,
-            _isCaptainSnapshot: item.c === 1
-          }))
-        };
-      } catch (e) {
-        console.error('Failed to parse share hash:', e);
-        return null;
+      if (hash.startsWith('#s=')) {
+        try {
+          const encoded = hash.slice(3);
+          const jsonStr = typeof LZString !== 'undefined'
+            ? LZString.decompressFromEncodedURIComponent(encoded)
+            : decodeURIComponent(atob(encoded));
+          if (!jsonStr) return null;
+          const arr = JSON.parse(jsonStr);
+
+          let detectedCaptainId = '';
+          const starters = (arr[10] || []).map((item, idx) => {
+            if (!item) return { playerId: '', position: '' };
+            const [pos, num, name, isCap] = item;
+            const matched = masters.players.find(mp => mp.name === name && String(mp.number) === String(num))
+              || masters.players.find(mp => mp.name === name);
+            const pid = matched ? matched.id : `shared_st_${idx}_${num}`;
+            if (isCap === 1) detectedCaptainId = pid;
+            return {
+              playerId: pid,
+              position: pos || '',
+              _playerSnapshot: name ? { id: pid, name, number: num } : null,
+              _isCaptainSnapshot: isCap === 1
+            };
+          });
+
+          const benchSnapshots = [];
+          const benchIds = (arr[11] || []).map((item, idx) => {
+            const [num, name, isCap] = item;
+            const matched = masters.players.find(mp => mp.name === name && String(mp.number) === String(num))
+              || masters.players.find(mp => mp.name === name);
+            const pid = matched ? matched.id : `shared_bn_${idx}_${num}`;
+            if (isCap === 1) detectedCaptainId = pid;
+            benchSnapshots.push({
+              id: pid,
+              name: name || '',
+              number: num || '',
+              _isCaptainSnapshot: isCap === 1
+            });
+            return pid;
+          });
+
+          return {
+            id: null,
+            updatedAt: null,
+            date: arr[0] || getTodayString(),
+            categoryFilter: 'ALL',
+            tournament: arr[1] || '',
+            myTeam: arr[2] || '',
+            opponentTeam: arr[3] || '',
+            stadium: arr[4] || '',
+            batFirst: arr[5] || '',
+            manager: arr[6] || '',
+            coach1: arr[7] || '',
+            coach2: arr[8] || '',
+            scorer: arr[9] || '',
+            captainId: detectedCaptainId,
+            starters: starters.length === 9 ? starters : Array.from({ length: 9 }, (_, i) => starters[i] || { playerId: '', position: '' }),
+            bench: benchIds,
+            _benchSnapshots: benchSnapshots
+          };
+        } catch (e) {
+          console.error('Failed to parse v2 share hash:', e);
+          return null;
+        }
       }
+
+      if (hash.startsWith('#share=')) {
+        try {
+          const encoded = hash.slice(7);
+          const jsonStr = decodeURIComponent(atob(encoded));
+          const p = JSON.parse(jsonStr);
+
+          return {
+            id: null,
+            updatedAt: null,
+            date: p.dt || getTodayString(),
+            categoryFilter: 'ALL',
+            tournament: p.tr || '',
+            myTeam: p.mt || '',
+            opponentTeam: p.ot || '',
+            stadium: p.st || '',
+            batFirst: p.bf || '',
+            manager: p.mg || '',
+            coach1: p.c1 || '',
+            coach2: p.c2 || '',
+            scorer: p.sc || '',
+            captainId: p.cp || '',
+            starters: (p.s || []).map(item => ({
+              playerId: item.i || '',
+              position: item.p || '',
+              _playerSnapshot: item.n ? { id: item.i, name: item.n, number: item.b } : null,
+              _isCaptainSnapshot: item.c === 1
+            })),
+            bench: (p.bn || []).map(item => item.i),
+            _benchSnapshots: (p.bn || []).map(item => ({
+              id: item.i,
+              name: item.n,
+              number: item.b,
+              _isCaptainSnapshot: item.c === 1
+            }))
+          };
+        } catch (e) {
+          return null;
+        }
+      }
+
+      return null;
     }
 
     function importSharedLineup() {
-      // 共有データに含まれる未知の選手がいればマスタにも自動追加して編集可能にする
       const allSnapshots = [
         ...currentLineup.starters.map(s => s._playerSnapshot).filter(Boolean),
         ...(currentLineup._benchSnapshots || []).filter(Boolean)
       ];
       let addedPlayers = 0;
       allSnapshots.forEach(snap => {
-        if (!getPlayerById(snap.id)) {
+        if (!getPlayerById(snap.id) && snap.name) {
           masters.players.push({
             id: snap.id,
             name: snap.name,
             number: snap.number || '',
             isCaptain: Boolean(snap._isCaptainSnapshot),
-            category: '共有インポート'
+            category: ''
           });
           addedPlayers++;
         }
@@ -1942,27 +2849,29 @@
         saveMastersToStorage();
       }
 
-      // ハッシュをクリアして保存済み一覧へ追加
       history.replaceState(null, '', window.location.pathname + window.location.search);
       isViewingShared = false;
-      document.getElementById('shared-banner').classList.add('hidden');
+      document.getElementById('app-header').classList.remove('hidden');
+      document.getElementById('mobile-bottom-nav').classList.remove('hidden');
+      document.getElementById('preview-normal-toolbar').classList.remove('hidden');
+      document.getElementById('preview-shared-topbar').classList.add('hidden');
+      document.getElementById('preview-shared-bottombar').classList.add('hidden');
+
       saveCurrentLineup(true);
+      switchTab('editor');
       renderAll();
       showToast(addedPlayers > 0 ? `メンバー表を保存し、選手${addedPlayers}名をマスタに追加しました！` : 'メンバー表を自分の端末に保存しました！');
     }
 
-    function dismissSharedBanner() {
-      document.getElementById('shared-banner').classList.add('hidden');
-    }
-
     /**
      * ==========================================
-     * 3. マスタ管理機能（選手・監督コーチ・スコアラー・チーム・球場大会）
+     * マスタ管理機能（選手強化・監督コーチ・スコアラー・チーム・球場大会）
      * ==========================================
      */
     function switchMasterSubTab(sub) {
       activeMasterSubTab = sub;
       editingMasterId = null;
+      selectedPlayerIds.clear();
       ['players', 'staff', 'scorers', 'teams', 'stadiums'].forEach(t => {
         const btn = document.getElementById(`msub-${t}`);
         if (t === sub) {
@@ -1983,18 +2892,46 @@
       if (activeMasterSubTab === 'stadiums') renderStadiumsMaster(area);
     }
 
-    // --- 3-1. 選手マスタ ---
+    // --- 選手マスタ ---
     function renderPlayersMaster(area) {
       const editTarget = editingMasterId ? masters.players.find(p => p.id === editingMasterId) : null;
-      const sorted = [...masters.players].sort((a, b) => (parseInt(a.number, 10) || 999) - (parseInt(b.number, 10) || 999));
+      const existingCategories = [...new Set(masters.players.map(p => p.category).filter(Boolean))];
+      const defaultCategoryValue = editTarget ? (editTarget.category || '') : lastRegisteredPlayerCategory;
+
+      let filtered = [...masters.players];
+      if (playerMasterCategoryFilter !== 'ALL') {
+        filtered = playerMasterCategoryFilter === '__NONE__'
+          ? filtered.filter(p => !p.category)
+          : filtered.filter(p => p.category === playerMasterCategoryFilter);
+      }
+      if (playerMasterSearchQuery.trim()) {
+        const q = playerMasterSearchQuery.trim().toLowerCase();
+        filtered = filtered.filter(p =>
+          (p.name && p.name.toLowerCase().includes(q)) ||
+          (p.number && String(p.number).toLowerCase().includes(q)) ||
+          (p.category && p.category.toLowerCase().includes(q))
+        );
+      }
+
+      filtered.sort((a, b) => (parseInt(a.number, 10) || 999) - (parseInt(b.number, 10) || 999));
+      const allFilteredSelected = filtered.length > 0 && filtered.every(p => selectedPlayerIds.has(p.id));
 
       area.innerHTML = `
-        <!-- 追加・編集フォーム -->
+        <!-- 選手登録・編集フォーム -->
         <form onsubmit="submitPlayerMaster(event)" class="bg-slate-50 border border-slate-200 rounded-2xl p-3.5 mb-4">
-          <div class="text-xs font-bold text-navy-900 mb-2.5 flex items-center justify-between">
+          <div class="text-xs font-bold text-navy-900 mb-2.5 flex flex-wrap items-center justify-between gap-2">
             <span>${editTarget ? '選手情報を編集中' : '新規選手を登録'}</span>
-            ${editTarget ? `<button type="button" onclick="cancelMasterEdit()" class="text-slate-500 underline">キャンセル</button>` : ''}
+            <div class="flex items-center gap-2">
+              ${!editTarget ? `
+                <button type="button" onclick="openBulkPlayerModal()" class="bg-navy-800 hover:bg-navy-900 text-white text-[11px] font-bold px-3 py-1.5 rounded-lg shadow-2xs transition flex items-center gap-1">
+                  <i class="fa-solid fa-file-import"></i>複数名を一括登録
+                </button>
+              ` : `
+                <button type="button" onclick="cancelMasterEdit()" class="text-slate-500 underline text-xs">キャンセル</button>
+              `}
+            </div>
           </div>
+
           <div class="grid grid-cols-12 gap-2.5">
             <div class="col-span-3 sm:col-span-2">
               <label class="block text-[11px] font-bold text-slate-600 mb-1">背番号 *</label>
@@ -2005,21 +2942,32 @@
               <input type="text" id="m-player-name" required value="${editTarget ? escapeHtml(editTarget.name) : ''}" placeholder="例：山田 太郎" class="w-full bg-white border border-slate-300 rounded-xl px-3 py-2 text-sm font-bold">
             </div>
             <div class="col-span-7 sm:col-span-4">
-              <label class="block text-[11px] font-bold text-slate-600 mb-1">カテゴリー</label>
-              <input type="text" id="m-player-cat" list="cat-suggestions" value="${editTarget ? escapeHtml(editTarget.category) : 'Aチーム(高学年)'}" placeholder="Aチーム(高学年)" class="w-full bg-white border border-slate-300 rounded-xl px-3 py-2 text-sm">
+              <label class="block text-[11px] font-bold text-slate-600 mb-1">カテゴリー（任意）</label>
+              <input type="text" id="m-player-cat" list="cat-suggestions" value="${escapeHtml(defaultCategoryValue)}" placeholder="カテゴリーを入力または選択" class="w-full bg-white border border-slate-300 rounded-xl px-3 py-2 text-sm">
               <datalist id="cat-suggestions">
-                <option value="Aチーム(高学年)">
-                <option value="Bチーム(低学年)">
-                <option value="Cチーム(ジュニア)">
+                ${existingCategories.map(c => `<option value="${escapeHtml(c)}">`).join('')}
               </datalist>
             </div>
-            <div class="col-span-5 sm:col-span-2 flex items-end pb-1.5">
+            <div class="col-span-5 sm:col-span-2 flex items-end pb-0.5">
               <label class="flex items-center gap-2 cursor-pointer select-none bg-white border border-slate-300 rounded-xl px-3 py-2 w-full justify-center">
                 <input type="checkbox" id="m-player-cap" ${editTarget && editTarget.isCaptain ? 'checked' : ''} class="w-4 h-4 accent-red-600">
                 <span class="text-xs font-bold text-slate-700">主将</span>
               </label>
             </div>
           </div>
+
+          ${existingCategories.length > 0 ? `
+            <div class="mt-2.5 flex flex-wrap items-center gap-1.5">
+              <span class="text-[10px] font-bold text-slate-500">登録済みカテゴリー:</span>
+              ${existingCategories.map(c => `
+                <button type="button" onclick="applyCategoryChip('${escapeHtmlAttr(c)}')" class="text-[11px] font-bold px-2 py-0.5 rounded-md bg-white border border-slate-200 hover:border-navy-700 text-slate-700 transition">
+                  ${escapeHtml(c)}
+                </button>
+              `).join('')}
+              <button type="button" onclick="applyCategoryChip('')" class="text-[10px] text-slate-400 hover:text-slate-600 px-1.5 py-0.5">クリア</button>
+            </div>
+          ` : ''}
+
           <div class="mt-3 text-right">
             <button type="submit" class="bg-turf-600 hover:bg-turf-700 text-white font-bold text-xs px-5 py-2.5 rounded-xl shadow-xs transition">
               <i class="fa-solid fa-check mr-1"></i>${editTarget ? '更新する' : '選手を追加'}
@@ -2027,24 +2975,249 @@
           </div>
         </form>
 
-        <!-- 一覧 -->
-        <div class="space-y-1.5">
-          ${sorted.map(p => `
-            <div class="flex items-center justify-between bg-white border border-slate-200 rounded-xl px-3.5 py-2.5">
-              <div class="flex items-center gap-2.5 min-w-0">
-                <span class="w-8 h-7 rounded-lg bg-navy-800 text-white font-num font-bold text-xs flex items-center justify-center shrink-0">#${escapeHtml(p.number)}</span>
-                <span class="font-bold text-sm text-slate-900 truncate">${escapeHtml(p.name)}</span>
-                ${p.isCaptain ? '<span class="captain-circle shrink-0" title="主将">主</span>' : ''}
-                <span class="text-[11px] bg-slate-100 text-slate-600 px-2 py-0.5 rounded-md truncate">${escapeHtml(p.category || '')}</span>
-              </div>
-              <div class="flex items-center gap-1 shrink-0">
-                <button onclick="startEditMaster('${p.id}')" class="p-2 text-slate-500 hover:text-navy-900 rounded-lg hover:bg-slate-100 text-xs"><i class="fa-solid fa-pen"></i></button>
-                <button onclick="deletePlayerMaster('${p.id}')" class="p-2 text-slate-400 hover:text-red-600 rounded-lg hover:bg-red-50 text-xs"><i class="fa-solid fa-trash"></i></button>
-              </div>
+        <!-- 選手検索＆カテゴリー別フィルタバー -->
+        <div class="mb-3 space-y-2.5">
+          <div class="flex flex-col sm:flex-row gap-2">
+            <div class="relative flex-1">
+              <i class="fa-solid fa-magnifying-glass absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 text-xs"></i>
+              <input type="text" id="player-master-search" value="${escapeHtml(playerMasterSearchQuery)}"
+                oninput="onPlayerMasterSearch(this.value)"
+                placeholder="選手名・背番号・カテゴリーで検索..."
+                class="w-full bg-slate-50 border border-slate-200 rounded-xl pl-8 pr-8 py-2 text-xs sm:text-sm focus:bg-white focus:outline-none focus:ring-2 focus:ring-navy-700">
+              ${playerMasterSearchQuery ? `
+                <button type="button" onclick="onPlayerMasterSearch('')" class="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600">
+                  <i class="fa-solid fa-circle-xmark text-xs"></i>
+                </button>
+              ` : ''}
             </div>
-          `).join('')}
+
+            <select onchange="onPlayerMasterCategoryFilter(this.value)" class="bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-xs sm:text-sm font-bold text-navy-900 focus:outline-none focus:ring-2 focus:ring-navy-700">
+              <option value="ALL" ${playerMasterCategoryFilter === 'ALL' ? 'selected' : ''}>すべてのカテゴリー (${masters.players.length}名)</option>
+              ${existingCategories.map(c => {
+                const cnt = masters.players.filter(p => p.category === c).length;
+                return `<option value="${escapeHtml(c)}" ${playerMasterCategoryFilter === c ? 'selected' : ''}>${escapeHtml(c)} (${cnt}名)</option>`;
+              }).join('')}
+              <option value="__NONE__" ${playerMasterCategoryFilter === '__NONE__' ? 'selected' : ''}>カテゴリー未設定 (${masters.players.filter(p => !p.category).length}名)</option>
+            </select>
+          </div>
+
+          <!-- 一括操作バー -->
+          <div class="flex flex-wrap items-center justify-between gap-2 bg-slate-100/80 px-3 py-2 rounded-xl border border-slate-200/80">
+            <label class="flex items-center gap-2 cursor-pointer select-none text-xs font-bold text-slate-700">
+              <input type="checkbox" ${allFilteredSelected ? 'checked' : ''} onchange="toggleSelectAllFilteredPlayers(this.checked)" class="w-4 h-4 accent-navy-800 rounded">
+              <span>表示中をすべて選択 (${filtered.length}名)</span>
+            </label>
+
+            ${selectedPlayerIds.size > 0 ? `
+              <div class="flex flex-wrap items-center gap-1.5">
+                <span class="text-xs font-black text-navy-900 bg-white px-2 py-1 rounded-lg border border-navy-200">
+                  ${selectedPlayerIds.size}名選択中
+                </span>
+                <div class="flex items-center gap-1">
+                  <input type="text" id="bulk-edit-category-input" list="cat-suggestions" placeholder="変更先カテゴリー" class="w-32 sm:w-36 bg-white border border-slate-300 rounded-lg px-2 py-1 text-xs">
+                  <button type="button" onclick="executeBulkCategoryChange()" class="bg-navy-800 hover:bg-navy-900 text-white text-xs font-bold px-2.5 py-1 rounded-lg transition">
+                    カテゴリー一括変更
+                  </button>
+                </div>
+                <button type="button" onclick="confirmBulkDeletePlayers()" class="bg-red-600 hover:bg-red-700 text-white text-xs font-bold px-2.5 py-1 rounded-lg transition">
+                  <i class="fa-solid fa-trash-can mr-1"></i>一括削除
+                </button>
+              </div>
+            ` : `
+              <span class="text-[11px] text-slate-400">チェックボックスで複数選択して一括編集・削除が可能</span>
+            `}
+          </div>
+        </div>
+
+        <!-- 選手一覧リスト -->
+        <div class="space-y-1.5">
+          ${filtered.length === 0 ? `
+            <div class="text-center py-8 text-xs text-slate-400 bg-slate-50 rounded-2xl border border-dashed border-slate-200">
+              該当する選手が見つかりません
+            </div>
+          ` : filtered.map(p => {
+            const isChecked = selectedPlayerIds.has(p.id);
+            return `
+              <div class="flex items-center justify-between ${isChecked ? 'bg-navy-50/70 border-navy-300' : 'bg-white border-slate-200'} border rounded-xl px-3 py-2.5 transition">
+                <div class="flex items-center gap-2.5 min-w-0">
+                  <input type="checkbox" ${isChecked ? 'checked' : ''} onchange="toggleSelectPlayer('${p.id}', this.checked)" class="w-4 h-4 accent-navy-800 rounded shrink-0 cursor-pointer">
+                  <span class="w-8 h-7 rounded-lg bg-navy-800 text-white font-num font-bold text-xs flex items-center justify-center shrink-0">#${escapeHtml(p.number)}</span>
+                  <span class="font-bold text-sm text-slate-900 truncate">${escapeHtml(p.name)}</span>
+                  ${p.isCaptain ? '<span class="captain-circle shrink-0" title="主将">主</span>' : ''}
+                  ${p.category ? `<span class="text-[11px] bg-slate-100 text-slate-600 px-2 py-0.5 rounded-md truncate">${escapeHtml(p.category)}</span>` : ''}
+                </div>
+                <div class="flex items-center gap-1 shrink-0">
+                  <button onclick="startEditMaster('${p.id}')" class="p-2 text-slate-500 hover:text-navy-900 rounded-lg hover:bg-slate-100 text-xs" title="編集"><i class="fa-solid fa-pen"></i></button>
+                  <button onclick="deletePlayerMaster('${p.id}')" class="p-2 text-slate-400 hover:text-red-600 rounded-lg hover:bg-red-50 text-xs" title="削除"><i class="fa-solid fa-trash"></i></button>
+                </div>
+              </div>
+            `;
+          }).join('')}
         </div>
       `;
+    }
+
+    function applyCategoryChip(cat) {
+      const input = document.getElementById('m-player-cat');
+      if (input) input.value = cat;
+    }
+
+    function onPlayerMasterSearch(val) {
+      playerMasterSearchQuery = val;
+      renderMasterSubTab();
+      const input = document.getElementById('player-master-search');
+      if (input) {
+        input.focus();
+        input.setSelectionRange(val.length, val.length);
+      }
+    }
+
+    function onPlayerMasterCategoryFilter(val) {
+      playerMasterCategoryFilter = val;
+      selectedPlayerIds.clear();
+      renderMasterSubTab();
+    }
+
+    function toggleSelectPlayer(id, checked) {
+      if (checked) {
+        selectedPlayerIds.add(id);
+      } else {
+        selectedPlayerIds.delete(id);
+      }
+      renderMasterSubTab();
+    }
+
+    function toggleSelectAllFilteredPlayers(checked) {
+      let filtered = [...masters.players];
+      if (playerMasterCategoryFilter !== 'ALL') {
+        filtered = playerMasterCategoryFilter === '__NONE__'
+          ? filtered.filter(p => !p.category)
+          : filtered.filter(p => p.category === playerMasterCategoryFilter);
+      }
+      if (playerMasterSearchQuery.trim()) {
+        const q = playerMasterSearchQuery.trim().toLowerCase();
+        filtered = filtered.filter(p =>
+          (p.name && p.name.toLowerCase().includes(q)) ||
+          (p.number && String(p.number).toLowerCase().includes(q)) ||
+          (p.category && p.category.toLowerCase().includes(q))
+        );
+      }
+
+      if (checked) {
+        filtered.forEach(p => selectedPlayerIds.add(p.id));
+      } else {
+        filtered.forEach(p => selectedPlayerIds.delete(p.id));
+      }
+      renderMasterSubTab();
+    }
+
+    function executeBulkCategoryChange() {
+      if (selectedPlayerIds.size === 0) return;
+      const newCat = document.getElementById('bulk-edit-category-input').value.trim();
+      let count = 0;
+      masters.players.forEach(p => {
+        if (selectedPlayerIds.has(p.id)) {
+          p.category = newCat;
+          count++;
+        }
+      });
+      selectedPlayerIds.clear();
+      saveMastersToStorage();
+      renderAll();
+      showToast(`${count}名のカテゴリーを「${newCat || '未設定'}」に変更しました`);
+    }
+
+    function confirmBulkDeletePlayers() {
+      if (selectedPlayerIds.size === 0) return;
+      const count = selectedPlayerIds.size;
+      openConfirmModal(
+        '選手の一括削除',
+        `選択中の ${count} 名の選手をマスタから削除してもよろしいですか？`,
+        () => {
+          masters.players = masters.players.filter(p => !selectedPlayerIds.has(p.id));
+          selectedPlayerIds.clear();
+          saveMastersToStorage();
+          renderAll();
+          showToast(`${count}名の選手を削除しました`);
+        }
+      );
+    }
+
+    function openBulkPlayerModal() {
+      document.getElementById('bulk-player-textarea').value = '';
+      const modal = document.getElementById('bulk-player-modal');
+      modal.classList.remove('hidden');
+      modal.classList.add('flex');
+    }
+
+    function closeBulkPlayerModal() {
+      const modal = document.getElementById('bulk-player-modal');
+      modal.classList.add('hidden');
+      modal.classList.remove('flex');
+    }
+
+    function executeBulkPlayerRegister() {
+      const raw = document.getElementById('bulk-player-textarea').value;
+      const lines = raw.split(/\r?\n/).map(l => l.trim()).filter(Boolean);
+      if (lines.length === 0) {
+        showToast('登録する選手データを入力してください', 'error');
+        return;
+      }
+
+      let addedCount = 0;
+      let lastCat = lastRegisteredPlayerCategory;
+
+      lines.forEach((line, idx) => {
+        let parts = line.includes('\t')
+          ? line.split('\t').map(s => s.trim()).filter(Boolean)
+          : line.includes(',')
+            ? line.split(',').map(s => s.trim()).filter(Boolean)
+            : line.split(/[\s　]+/).filter(Boolean);
+
+        if (parts.length < 2) return;
+
+        const number = parts[0].replace(/^[#＃]/, '');
+        let name = '';
+        let category = '';
+
+        if (parts.length === 2) {
+          name = parts[1];
+        } else if (parts.length === 3) {
+          const existingCats = new Set(masters.players.map(p => p.category).filter(Boolean));
+          if (existingCats.has(parts[2]) || /[0-9０-９年チームジュニアABCabc高学年低学年]/.test(parts[2])) {
+            name = parts[1];
+            category = parts[2];
+          } else {
+            name = `${parts[1]} ${parts[2]}`;
+          }
+        } else {
+          name = `${parts[1]} ${parts[2]}`;
+          category = parts.slice(3).join(' ');
+        }
+
+        if (name) {
+          masters.players.push({
+            id: `p_${Date.now()}_${idx}`,
+            number,
+            name,
+            category,
+            isCaptain: false
+          });
+          if (category) lastCat = category;
+          addedCount++;
+        }
+      });
+
+      if (addedCount === 0) {
+        showToast('有効な行が見つかりませんでした。「背番号 氏名 カテゴリー」の形式で入力してください', 'error');
+        return;
+      }
+
+      lastRegisteredPlayerCategory = lastCat;
+      saveMastersToStorage();
+      closeBulkPlayerModal();
+      renderAll();
+      showToast(`${addedCount}名の選手を一括登録しました！`);
     }
 
     function submitPlayerMaster(e) {
@@ -2074,6 +3247,7 @@
           category,
           isCaptain
         });
+        lastRegisteredPlayerCategory = category;
         showToast('選手を登録しました');
       }
 
@@ -2084,13 +3258,14 @@
     function deletePlayerMaster(id) {
       openConfirmModal('選手の削除', 'この選手をマスタから削除しますか？', () => {
         masters.players = masters.players.filter(p => p.id !== id);
+        selectedPlayerIds.delete(id);
         saveMastersToStorage();
         renderAll();
         showToast('選手を削除しました');
       });
     }
 
-    // --- 3-2. 監督・コーチマスタ ---
+    // --- 監督・コーチマスタ ---
     function renderStaffMaster(area) {
       const editTarget = editingMasterId ? masters.staff.find(s => s.id === editingMasterId) : null;
 
@@ -2178,7 +3353,7 @@
       showToast('削除しました');
     }
 
-    // --- 3-3. スコアラーマスタ ---
+    // --- スコアラーマスタ ---
     function renderScorersMaster(area) {
       const editTarget = editingMasterId ? masters.scorers.find(s => s.id === editingMasterId) : null;
       area.innerHTML = `
@@ -2240,11 +3415,10 @@
       renderAll();
     }
 
-    // --- 3-4. 自チーム・相手チームマスタ ---
+    // --- 自チーム・相手チームマスタ ---
     function renderTeamsMaster(area) {
       area.innerHTML = `
         <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
-          <!-- 自チーム -->
           <div class="bg-slate-50 border border-slate-200 rounded-2xl p-3.5">
             <h3 class="font-bold text-sm text-navy-900 mb-2.5">自チーム名登録</h3>
             <form onsubmit="submitMyTeamMaster(event)" class="flex gap-2 mb-3">
@@ -2267,7 +3441,6 @@
             </div>
           </div>
 
-          <!-- 相手チーム -->
           <div class="bg-slate-50 border border-slate-200 rounded-2xl p-3.5">
             <h3 class="font-bold text-sm text-navy-900 mb-2.5">対戦相手チーム名登録</h3>
             <form onsubmit="submitOppTeamMaster(event)" class="flex gap-2 mb-3">
@@ -2324,11 +3497,10 @@
       renderAll();
     }
 
-    // --- 3-5. 球場・大会マスタ ---
+    // --- 球場・大会マスタ ---
     function renderStadiumsMaster(area) {
       area.innerHTML = `
         <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
-          <!-- 球場 -->
           <div class="bg-slate-50 border border-slate-200 rounded-2xl p-3.5">
             <h3 class="font-bold text-sm text-navy-900 mb-2.5">球場・グラウンド登録</h3>
             <form onsubmit="submitStadiumMaster(event)" class="flex gap-2 mb-3">
@@ -2345,7 +3517,6 @@
             </div>
           </div>
 
-          <!-- 大会 -->
           <div class="bg-slate-50 border border-slate-200 rounded-2xl p-3.5">
             <h3 class="font-bold text-sm text-navy-900 mb-2.5">大会名登録</h3>
             <form onsubmit="submitTournamentMaster(event)" class="flex gap-2 mb-3">
@@ -2439,6 +3610,10 @@
         .replace(/>/g, '&gt;')
         .replace(/"/g, '&quot;')
         .replace(/'/g, '&#39;');
+    }
+
+    function escapeHtmlAttr(str) {
+      return escapeHtml(str).replace(/\\/g, '\\\\');
     }
 
     function showToast(message, type = 'success') {
